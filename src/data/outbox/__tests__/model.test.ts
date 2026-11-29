@@ -36,6 +36,8 @@ function collection(patch: Partial<Collection> = {}): Collection {
 function recordingClient() {
   const requests: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
   const client = createClient({ serverUrl: 'https://example.org', apiKey: 'al_test' }, async (input, init) => {
+    // A v0.13 server: no `/api/server-info` (see `@/api/generation`).
+    if (String(input).endsWith('/api/server-info')) return new Response('not found', { status: 404 });
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     requests.push({ method: init?.method ?? 'GET', url: String(input), body });
     if (String(input).endsWith('/reorder'))

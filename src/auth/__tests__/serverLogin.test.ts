@@ -10,6 +10,7 @@ import {
   passwordLogin,
   supportsBrowserLogin,
 } from '../serverLogin';
+import { forgetServerInfo } from '@/api/generation';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { scheme: 'unterwegs' } } }));
 
@@ -21,12 +22,16 @@ type Call = { url: string; init?: RequestInit };
 function fakeFetch(...responses: { status: number; body?: unknown }[]) {
   const calls: Call[] = [];
   const impl = (async (url: string, init?: RequestInit) => {
+    // A v0.13 server: no `/api/server-info` (see `@/api/generation`).
+    if (url.endsWith('/api/server-info')) return new Response('not found', { status: 404 });
     calls.push({ url, init });
     const r = responses.shift() ?? { status: 204 };
     return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status });
   }) as unknown as typeof fetch;
   return { impl, calls };
 }
+
+beforeEach(() => forgetServerInfo());
 
 describe('fetchLoginOptions', () => {
   it('lists providers and forbids passwords when SSO is enforced', async () => {
@@ -166,5 +171,55 @@ describe('browser-sheet login', () => {
     expect(parseBrowserLoginResult('unterwegs://login?sealed=Ab&state=other', 's1', true)).toEqual({
       error: 'invalid',
     });
+  });
+});
+
+describe('against v0.14 (current API)', () => {
+  /** A v0.14 server: answers `/api/server-info`, then in order. */
+  function currentServer(...responses: { status: number; body?: unknown }[]) {
+    const calls: Call[] = [];
+    const impl = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/server-info')) return new Response(JSON.stringify({ version: 'v0.14.0' }));
+      calls.push({ url, init });
+      const r = responses.shift() ?? { status: 204 };
+      return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status });
+    }) as unknown as typeof fetch;
+    return { impl, calls };
+  }
+
+  it('reads the providers from /api/auth/config', async () => {
+    const { impl, calls } = currentServer({
+      status: 200,
+      body: {
+        registration: { enabled: false },
+        social_providers: [
+          { id: 'oidc/x', name: 'Home', url: `${server}/accounts/oidc/x/login/`, usage_required: false },
+        ],
+      },
+    });
+    await expect(fetchLoginOptions(server, impl)).resolves.toEqual({
+      providers: [{ name: 'Home', url: `${server}/accounts/oidc/x/login/` }],
+      passwordAllowed: true,
+    });
+    expect(calls[0].url).toBe(`${server}/api/auth/config`);
+  });
+
+  it('signs in under /api/auth and creates the key with the session token header', async () => {
+    const { impl, calls } = currentServer(
+      { status: 200, body: { meta: { session_token: 'tok' } } },
+      { status: 201, body: { key: 'al_new' } },
+      { status: 401 },
+    );
+    await expect(passwordLogin(server, 'ada', 'pw', impl)).resolves.toEqual({ status: 'ok', apiKey: 'al_new' });
+    expect(calls.map((c) => `${c.init?.method} ${c.url.slice(server.length)}`)).toEqual([
+      'POST /api/auth/app/v1/auth/login',
+      'POST /api/account/api-keys',
+      'DELETE /api/auth/app/v1/auth/session',
+    ]);
+    const keyHeaders = calls[1].init?.headers as Record<string, string>;
+    expect(keyHeaders['X-Session-Token']).toBe('tok');
+    expect(keyHeaders.Cookie).toBeUndefined();
+    // The website's proxy refuses a DELETE without a JSON content type (cross-site form).
+    expect((calls[2].init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
   });
 });

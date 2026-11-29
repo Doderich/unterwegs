@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { lenientArray, reportSchemaError } from './compat';
+import { apiGeneration, recheckServerInfo, serverInfo } from './generation';
 import { keyedFetch } from './http';
 import { nativeUpload, type MultipartUpload } from './upload';
 import { tr } from '@/i18n';
@@ -373,6 +374,8 @@ export function createClient(
     });
     const body: unknown = await res.json().catch(() => null);
     if (isAuthFailure(res.status, body)) throw new AuthError();
+    // The server may have been upgraded (or downgraded) since the app asked: check again next time.
+    if (res.status === 404) recheckServerInfo(base);
     if (!res.ok) throw new ApiError(`HTTP ${res.status} (${p})`, res.status, p);
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
@@ -404,6 +407,7 @@ export function createClient(
     });
     const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
     if (isAuthFailure(res.status, data, { forbiddenIsAuth: false })) throw new AuthError();
+    if (res.status === 404) recheckServerInfo(base);
     if (!res.ok) throw new ApiError(serverMessage(data) ?? `HTTP ${res.status} (${p})`, res.status, p);
     if (!schema) return null;
     const parsed = schema.safeParse(data);
@@ -452,21 +456,66 @@ export function createClient(
 
   const id = encodeURIComponent;
 
+  /** v0.14.0 and later (`current`) or older (`legacy`); see `generation.ts`. */
+  const isCurrent = async () => (await apiGeneration(base, fetchImpl)) === 'current';
+  /** The same endpoint on a legacy and on a current server. */
+  const route = async (legacy: string, current: string) => ((await isCurrent()) ? current : legacy);
+
+  /** Every page of a paginated list. */
+  async function allPages<T extends z.ZodType>(first: string, item: T): Promise<z.output<T>[]> {
+    const out: z.output<T>[] = [];
+    let next: string | null | undefined = first;
+    while (next) {
+      const page: { results: z.output<T>[]; next?: string | null } = await get(pathOf(next), paginatedSchema(item));
+      out.push(...page.results);
+      next = page.next;
+    }
+    return out;
+  }
+
+  /** v0.14: the days of a collection's plan (`index` 1 = first day). */
+  const dayList = z.union([
+    z.array(itineraryDaySchema),
+    paginatedSchema(itineraryDaySchema).transform((p) => p.results),
+  ]);
+  const listDays = (collectionId: string) => get(`/api/collections/${id(collectionId)}/days`, dayList);
+
+  /** Keys are a list on some servers and a page on others. */
+  const apiKeyList = z.union([z.array(apiKeySchema), paginatedSchema(apiKeySchema).transform((p) => p.results)]);
+  const listOwnKeys = async () => get(await route('/auth/api-keys', '/api/account/api-keys'), apiKeyList);
+
   return {
     baseUrl: base,
+    /** Version and capabilities when the server reports them (v0.14.0+). */
+    serverInfo: () => serverInfo(base, fetchImpl),
+    /**
+     * Paths of server-made files (`serverFile` downloads them with the key): the day plan as PDF, the collection as
+     * ZIP and the calendar as `.ics`.
+     */
+    filePath: async (kind: 'collectionPdf' | 'collectionZip' | 'calendarIcs', collectionId = '') => {
+      const c = id(collectionId);
+      if (kind === 'calendarIcs') return route('/api/ics-calendar/generate', '/api/calendar/ics');
+      if (kind === 'collectionPdf') return route(`/api/collections/${c}/export-pdf`, `/api/collections/${c}/pdf`);
+      return route(`/api/collections/${c}/export`, `/api/collections/${c}/archive`);
+    },
     edit: {
-      saveIntegration: (
+      saveIntegration: async (
         kind: 'immich' | 'wanderer',
         integrationId: string | null,
         input: { server_url: string; api_key?: string; copy_locally?: boolean },
-      ) =>
-        send(
+      ) => {
+        // v0.14: one integration per user at `/api/integrations/{kind}`, updated with PATCH.
+        if (await isCurrent())
+          return send(integrationId ? 'PATCH' : 'POST', `/api/integrations/${kind}`, input, integrationSettingsSchema);
+        return send(
           integrationId ? 'PUT' : 'POST',
           `/api/integrations/${kind}${integrationId ? `/${id(integrationId)}` : ''}`,
           input,
           integrationSettingsSchema,
-        ),
-      disconnectIntegration: (kind: 'immich' | 'wanderer' | 'endurain' | 'strava', integrationId?: string) => {
+        );
+      },
+      disconnectIntegration: async (kind: 'immich' | 'wanderer' | 'endurain' | 'strava', integrationId?: string) => {
+        if (await isCurrent()) return send('DELETE', `/api/integrations/${kind}`);
         if (kind === 'immich') {
           if (!integrationId) throw new Error('Missing integration id');
           return send('DELETE', `/api/integrations/immich/${id(integrationId)}`);
@@ -490,7 +539,7 @@ export function createClient(
         if (!status.strava?.user) throw new ApiError(tr('common.couldNotConnectStrava'), 400, path);
         return true;
       },
-      updateAccount: (
+      updateAccount: async (
         input: Partial<
           Pick<
             User,
@@ -503,12 +552,20 @@ export function createClient(
             | 'date_format'
           >
         >,
-      ) => send('PATCH', '/auth/update-user', input, userSchema),
-      createApiKey: (name: string) =>
-        send('POST', '/auth/api-keys', { name }, apiKeySchema.extend({ key: z.string() })),
-      deleteApiKey: (keyId: string) => send('DELETE', `/auth/api-keys/${id(keyId)}`),
-      deleteAccount: (confirmation: string, password: string) =>
-        send('POST', '/auth/delete-account', { confirmation, password }),
+      ) => send('PATCH', await route('/auth/update-user', '/api/account'), input, userSchema),
+      createApiKey: async (name: string) =>
+        send(
+          'POST',
+          await route('/auth/api-keys', '/api/account/api-keys'),
+          { name },
+          apiKeySchema.extend({ key: z.string() }),
+        ),
+      deleteApiKey: async (keyId: string) =>
+        send('DELETE', await route(`/auth/api-keys/${id(keyId)}`, `/api/account/api-keys/${id(keyId)}`)),
+      deleteAccount: async (confirmation: string, password: string) =>
+        (await isCurrent())
+          ? send('DELETE', '/api/account', { confirmation, password })
+          : send('POST', '/auth/delete-account', { confirmation, password }),
       /**
        * Restores an account ZIP from "Alle Kontodaten exportieren". The server first **deletes all of the account's
        * data** (collections, locations, categories, visited regions, …) and then imports the backup in one
@@ -527,37 +584,84 @@ export function createClient(
       updateChecklist: (checklistId: string, c: ChecklistInput & { collection: string }) =>
         send('PATCH', `/api/checklists/${id(checklistId)}`, c, checklistSchema),
       deleteChecklist: (checklistId: string) => send('DELETE', `/api/checklists/${id(checklistId)}`),
-      createDay: (d: { collection: string; date: string; name: string; description: string }) =>
-        send('POST', '/api/itinerary-days', d, itineraryDaySchema),
-      updateDay: (dayId: string, d: { name: string; description: string }) =>
-        send('PATCH', `/api/itinerary-days/${id(dayId)}`, d, itineraryDaySchema),
+      /**
+       * Name and description for a date of the day plan. Legacy servers keep them in an optional record per date;
+       * v0.14 has a day for every date of a trip already, so it is looked up by date and updated.
+       */
+      createDay: async (d: { collection: string; date: string; name: string; description: string }) => {
+        if (!(await isCurrent())) return send('POST', '/api/itinerary-days', d, itineraryDaySchema);
+        const path = `/api/collections/${id(d.collection)}/days`;
+        const day = (await listDays(d.collection)).find((x) => x.date === d.date);
+        if (!day) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
+        return send('PATCH', `${path}/${id(day.id)}`, { name: d.name, description: d.description }, itineraryDaySchema);
+      },
+      updateDay: async (collectionId: string, dayId: string, d: { name: string; description: string }) =>
+        send(
+          'PATCH',
+          await route(`/api/itinerary-days/${id(dayId)}`, `/api/collections/${id(collectionId)}/days/${id(dayId)}`),
+          d,
+          itineraryDaySchema,
+        ),
       /** `content_type` as the model name; the server resolves it. */
-      addToItinerary: (i: {
+      addToItinerary: async (i: {
         collection: string;
         content_type: string;
         object_id: string;
         date: string;
         order: number;
-      }) => send('POST', '/api/itineraries', i, itineraryItemSchema),
+      }) => {
+        if (!(await isCurrent())) return send('POST', '/api/itineraries', i, itineraryItemSchema);
+        const { collection, ...item } = i;
+        const path = `/api/collections/${id(collection)}/itinerary-items`;
+        // Day-based plans place items by `day_index`.
+        const days = await listDays(collection);
+        const day = days.find((d) => d.date === item.date);
+        if (days.length > 0 && !day) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
+        return send('POST', path, { ...item, day_index: day?.index ?? undefined }, itineraryItemSchema);
+      },
       /** Moves and reorders in one call; `date` may change. */
-      reorderItinerary: (items: { id: string; date: string; order: number }[]) =>
-        send('POST', '/api/itineraries/reorder', { items }, z.array(itineraryItemSchema)),
+      reorderItinerary: async (collectionId: string, items: { id: string; date: string; order: number }[]) => {
+        if (!(await isCurrent()))
+          return send('POST', '/api/itineraries/reorder', { items }, z.array(itineraryItemSchema));
+        // Day-based plans place items by `day_index` and ignore `date`.
+        const path = `/api/collections/${id(collectionId)}/itinerary/reorder`;
+        const index = new Map((await listDays(collectionId)).map((d) => [d.date, d.index]));
+        const entries = items.map((i) => {
+          const day_index = index.get(i.date);
+          if (index.size > 0 && day_index == null) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
+          return { ...i, day_index };
+        });
+        const result = await send(
+          'POST',
+          path,
+          { items: entries },
+          z.object({ items: z.array(itineraryItemSchema).default([]) }),
+        );
+        return result.items;
+      },
       /**
        * Fills an empty day plan from the objects' own dates (visits per day, lodging on check-in, transportation on
        * departure, dated notes and checklists). 400 when the plan isn't empty or nothing is dated.
        */
-      autoGenerateItinerary: (collectionId: string) =>
-        send(
-          'POST',
-          '/api/itineraries/auto-generate',
-          { collection_id: collectionId },
-          z.object({ items: z.array(itineraryItemSchema).default([]) }),
-        ).catch((e) => {
+      autoGenerateItinerary: async (collectionId: string) => {
+        const result = z.object({ items: z.array(itineraryItemSchema).default([]) });
+        const request = (await isCurrent())
+          ? send('POST', `/api/collections/${id(collectionId)}/itinerary/auto-generate`, {}, result)
+          : send('POST', '/api/itineraries/auto-generate', { collection_id: collectionId }, result);
+        return request.catch((e) => {
           if (e instanceof ApiError && /no dated records/i.test(e.message))
             throw new ApiError(tr('client.nothingInTripHasDate'), e.status, e.path);
           throw e;
-        }),
-      removeFromItinerary: (itemId: string) => send('DELETE', `/api/itineraries/${id(itemId)}`),
+        });
+      },
+      removeFromItinerary: async (collectionId: string, itemId: string) =>
+        send(
+          'DELETE',
+          await route(
+            `/api/itineraries/${id(itemId)}`,
+            `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}`,
+          ),
+        ),
       addVisit: (v: { location: string; start_date: string; end_date: string; timezone: string; notes?: string }) =>
         send('POST', '/api/visits', v, visitSchema),
       /** Partial. All-day = start and end at midnight UTC (server rule). */
@@ -606,7 +710,8 @@ export function createClient(
       /** Creates a location from a place; the server looks up the address and imports `photos`. */
       quickAddLocation: (q: QuickAddInput) => send('POST', '/api/locations/quick-add', q, locationSchema),
       /** Creates a lodging from a place, without check-in / check-out. */
-      quickAddLodging: (q: QuickAddInput) => send('POST', '/api/lodging/quick-add', q, lodgingSchema),
+      quickAddLodging: async (q: QuickAddInput) =>
+        send('POST', await route('/api/lodging/quick-add', '/api/lodgings/quick-add'), q, lodgingSchema),
       /**
        * A copy named "Copy of …" in `collectionId` only, with copies of the photos; no visits or attachments.
        * Anyone with access to the location and the collection may do it.
@@ -615,10 +720,12 @@ export function createClient(
         send('POST', `/api/locations/${id(locationId)}/duplicate`, { collection_id: collectionId }, locationSchema),
       /** Also removes its itinerary items, visits, images and attachments. */
       deleteLocation: (locationId: string) => send('DELETE', `/api/locations/${id(locationId)}`),
-      createLodging: (l: LodgingInput & { collection: string }) => send('POST', '/api/lodging', l, lodgingSchema),
-      updateLodging: (lodgingId: string, l: Partial<LodgingInput> & { collection: string }) =>
-        send('PATCH', `/api/lodging/${id(lodgingId)}`, l, lodgingSchema),
-      deleteLodging: (lodgingId: string) => send('DELETE', `/api/lodging/${id(lodgingId)}`),
+      createLodging: async (l: LodgingInput & { collection: string }) =>
+        send('POST', await route('/api/lodging', '/api/lodgings'), l, lodgingSchema),
+      updateLodging: async (lodgingId: string, l: Partial<LodgingInput> & { collection: string }) =>
+        send('PATCH', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`), l, lodgingSchema),
+      deleteLodging: async (lodgingId: string) =>
+        send('DELETE', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`)),
       createTransportation: (t: TransportationInput & { collection: string }) =>
         send('POST', '/api/transportations', t, transportationSchema),
       updateTransportation: (transportationId: string, t: Partial<TransportationInput> & { collection: string }) =>
@@ -647,15 +754,38 @@ export function createClient(
        */
       duplicateCollection: (collectionId: string) =>
         send('POST', `/api/collections/${id(collectionId)}/duplicate`, {}, collectionSummarySchema),
-      /** Sends an invite; the user has to accept it. Only users with a public profile. */
-      shareCollection: (collectionId: string, userUuid: string) =>
-        send('POST', `/api/collections/${id(collectionId)}/share/${id(userUuid)}`),
-      unshareCollection: (collectionId: string, userUuid: string) =>
-        send('POST', `/api/collections/${id(collectionId)}/unshare/${id(userUuid)}`),
-      revokeInvite: (collectionId: string, userUuid: string) =>
-        send('POST', `/api/collections/${id(collectionId)}/revoke-invite/${id(userUuid)}`),
-      acceptInvite: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/accept-invite`),
-      declineInvite: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/decline-invite`),
+      /**
+       * Sends an invite; the user has to accept it. Only users with a public profile. v0.14 adds roles; the app
+       * invites as `editor`, which is what every collaborator was before.
+       */
+      shareCollection: async (collectionId: string, userUuid: string) =>
+        (await isCurrent())
+          ? send('POST', `/api/collections/${id(collectionId)}/invites`, { user: userUuid, role: 'editor' })
+          : send('POST', `/api/collections/${id(collectionId)}/share/${id(userUuid)}`),
+      unshareCollection: async (collectionId: string, userUuid: string) =>
+        (await isCurrent())
+          ? send('DELETE', `/api/collections/${id(collectionId)}/members/${id(userUuid)}`)
+          : send('POST', `/api/collections/${id(collectionId)}/unshare/${id(userUuid)}`),
+      revokeInvite: async (collectionId: string, userUuid: string) =>
+        (await isCurrent())
+          ? send('DELETE', `/api/collections/${id(collectionId)}/invites/${id(userUuid)}`)
+          : send('POST', `/api/collections/${id(collectionId)}/revoke-invite/${id(userUuid)}`),
+      acceptInvite: async (collectionId: string) =>
+        send(
+          'POST',
+          await route(
+            `/api/collections/${id(collectionId)}/accept-invite`,
+            `/api/collections/${id(collectionId)}/invitation/accept`,
+          ),
+        ),
+      declineInvite: async (collectionId: string) =>
+        send(
+          'POST',
+          await route(
+            `/api/collections/${id(collectionId)}/decline-invite`,
+            `/api/collections/${id(collectionId)}/invitation/decline`,
+          ),
+        ),
       leaveCollection: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/leave`),
       rateLocation: (locationId: string, rating: number | null) =>
         send('PATCH', `/api/locations/${id(locationId)}`, { rating }, locationSchema),
@@ -663,10 +793,10 @@ export function createClient(
        * The server downloads up to 10 public image URLs and adds them like uploads. `source` is shown on the website
        * (`wikipedia`, `url`). 400 when none of them could be downloaded.
        */
-      importImages: (kind: MediaOwnerKind, objectId: string, urls: string[], source: 'wikipedia' | 'url') =>
+      importImages: async (kind: MediaOwnerKind, objectId: string, urls: string[], source: 'wikipedia' | 'url') =>
         send(
           'POST',
-          '/api/images/import_from_urls',
+          await route('/api/images/import_from_urls', '/api/images/import-from-urls'),
           { content_type: kind, object_id: objectId, urls, source },
           importedImagesSchema,
         ),
@@ -674,7 +804,11 @@ export function createClient(
       uploadImage: (kind: MediaOwnerKind, objectId: string, file: UploadFile) =>
         upload('/api/images', { content_type: kind, object_id: objectId }, 'image', file, imageSchema),
       /** Makes it the only primary (cover) image of its object; 400 if it already is. */
-      setPrimaryImage: (imageId: string) => send('POST', `/api/images/${id(imageId)}/toggle_primary`),
+      setPrimaryImage: async (imageId: string) =>
+        send(
+          'POST',
+          await route(`/api/images/${id(imageId)}/toggle_primary`, `/api/images/${id(imageId)}/toggle-primary`),
+        ),
       deleteImage: (imageId: string) => send('DELETE', `/api/images/${id(imageId)}`),
       uploadAttachment: (kind: MediaOwnerKind, objectId: string, file: UploadFile, name?: string) =>
         upload(
@@ -688,19 +822,28 @@ export function createClient(
         send('PATCH', `/api/attachments/${id(attachmentId)}`, { name }, attachmentSchema),
       deleteAttachment: (attachmentId: string) => send('DELETE', `/api/attachments/${id(attachmentId)}`),
       /** 400 "Region already visited by user." when it already is. */
-      markRegionVisited: (region: string) => send('POST', '/api/visitedregion', { region }, visitedRegionSchema),
+      markRegionVisited: async (region: string) =>
+        send('POST', await route('/api/visitedregion', '/api/visited-regions'), { region }, visitedRegionSchema),
       /** Looked up by the region code (`JP-13`), not by the visit's id. */
-      unmarkRegionVisited: (region: string) => send('DELETE', `/api/visitedregion/${id(region)}`),
+      unmarkRegionVisited: async (region: string) =>
+        send('DELETE', await route(`/api/visitedregion/${id(region)}`, `/api/visited-regions/${id(region)}`)),
       /** Also marks the city's region visited when it isn't yet. */
-      markCityVisited: (city: string) => send('POST', '/api/visitedcity', { city }, visitedCitySchema),
+      markCityVisited: async (city: string) =>
+        send('POST', await route('/api/visitedcity', '/api/visited-cities'), { city }, visitedCitySchema),
       /** Looked up by the city code, not by the visit's id. */
-      unmarkCityVisited: (city: string) => send('DELETE', `/api/visitedcity/${id(city)}`),
+      unmarkCityVisited: async (city: string) =>
+        send('DELETE', await route(`/api/visitedcity/${id(city)}`, `/api/visited-cities/${id(city)}`)),
       /**
        * Marks the regions and cities of all the user's visited locations (from the region / city the server stored
        * on each location). Never unmarks anything.
        */
-      markRegionsFromLocations: () =>
-        send('POST', '/api/reverse-geocode/mark_visited_region', {}, markedFromLocationsSchema),
+      markRegionsFromLocations: async () =>
+        send(
+          'POST',
+          await route('/api/reverse-geocode/mark_visited_region', '/api/visited-regions/sync'),
+          {},
+          markedFromLocationsSchema,
+        ),
       /** `name` must be unique per user (a duplicate gives a 500); the server lowercases it. */
       createCategory: (c: CategoryEdit & { name: string }) =>
         send('POST', '/api/categories', c, categoryWithCountSchema),
@@ -719,7 +862,10 @@ export function createClient(
     },
     /** Categories with their usage count (the categories screen). */
     categoriesWithCount: () => get('/api/categories', z.array(categoryWithCountSchema)),
-    archivedCollections: () => get('/api/collections/archived', lenientArray(collectionSummarySchema, 'collections')),
+    archivedCollections: async () =>
+      (await isCurrent())
+        ? allPages('/api/collections?archived=true', collectionSummarySchema)
+        : get('/api/collections/archived', lenientArray(collectionSummarySchema, 'collections')),
     calendar: async () =>
       (await get('/api/calendar/events', z.object({ events: z.array(calendarEventSchema) }))).events,
     integrationSettings: (kind: 'immich' | 'wanderer' | 'endurain') =>
@@ -727,15 +873,15 @@ export function createClient(
     stravaAuthorization: () => get('/api/integrations/strava/authorize', z.object({ auth_url: z.string().url() })),
     integrations: () => get('/api/integrations', integrationsSchema),
     /** The Wikipedia summary for a name in `lang` (`de`, `en`); null when Wikipedia has nothing. */
-    wikipediaDescription: (name: string, lang: string) =>
+    wikipediaDescription: async (name: string, lang: string) =>
       get(
-        `/api/generate/desc?name=${encodeURIComponent(name)}&lang=${encodeURIComponent(lang)}`,
+        `${await route('/api/generate/desc', '/api/places/description')}?name=${encodeURIComponent(name)}&lang=${encodeURIComponent(lang)}`,
         wikipediaPageSchema,
       ).catch(notFoundAsNull),
     /** Up to 8 images of the Wikipedia pages found for a name; empty when there are none. */
-    wikipediaImages: (name: string, lang: string) =>
+    wikipediaImages: async (name: string, lang: string) =>
       get(
-        `/api/generate/img?name=${encodeURIComponent(name)}&lang=${encodeURIComponent(lang)}`,
+        `${await route('/api/generate/img', '/api/places/images')}?name=${encodeURIComponent(name)}&lang=${encodeURIComponent(lang)}`,
         z.object({ images: z.array(webImageSchema).default([]) }),
       )
         .then((r) => r.images)
@@ -745,22 +891,22 @@ export function createClient(
      * by the server; `category` ∈ `tourism`, `food`, `lodging`. `google` asks Overpass only when Google finds
      * nothing; `both` always waits for Overpass too, which is often slow (see SERVER.md).
      */
-    recommendations: (
+    recommendations: async (
       latitude: number,
       longitude: number,
       category: RecommendationCategory,
       sources: 'google' | 'osm' | 'both' = 'osm',
       radius = 5000,
-    ) =>
-      get(
-        `/api/recommendations/query?lat=${latitude}&lon=${longitude}&category=${category}&radius=${radius}&sources=${sources}`,
+    ) => {
+      const path = await route('/api/recommendations/query', '/api/recommendations');
+      const r = await get(
+        `${path}?lat=${latitude}&lon=${longitude}&category=${category}&radius=${radius}&sources=${sources}`,
         recommendationsSchema,
-      ).then((r) => {
-        // Nothing found because the providers failed is an outage, not an empty area.
-        if (r.results.length === 0 && r.warnings?.length)
-          throw new ApiError(r.warnings.join(', '), 503, '/api/recommendations/query');
-        return r.results;
-      }),
+      );
+      // Nothing found because the providers failed is an outage, not an empty area.
+      if (r.results.length === 0 && r.warnings?.length) throw new ApiError(r.warnings.join(', '), 503, path);
+      return r.results;
+    },
     immich: {
       /** Smart search; slow on big libraries. Paginated: pass the `next` URL back as `page`. */
       search: (query: string, page?: string | null) =>
@@ -774,16 +920,36 @@ export function createClient(
     },
     /** World travel: own endpoints outside the one-request-per-collection rule (docs/adr/0002). */
     world: {
-      stats: async () => (await get('/api/stats/dashboard', dashboardSchema)).stats,
+      stats: async () => (await get(await route('/api/stats/dashboard', '/api/dashboard'), dashboardSchema)).stats,
       pins: () => get('/api/locations/pins', z.array(pinSchema)),
       countries: () => get('/api/countries', z.array(countrySchema)),
-      regions: (countryCode: string) => get(`/api/${id(countryCode)}/regions`, z.array(regionSchema)),
-      regionVisits: (countryCode: string) => get(`/api/${id(countryCode)}/visits`, z.array(visitedRegionSchema)),
+      regions: async (countryCode: string) =>
+        get(
+          await route(`/api/${id(countryCode)}/regions`, `/api/countries/${id(countryCode)}/regions`),
+          z.array(regionSchema),
+        ),
+      regionVisits: async (countryCode: string) =>
+        get(
+          await route(`/api/${id(countryCode)}/visits`, `/api/visited-regions?country=${id(countryCode)}`),
+          z.array(visitedRegionSchema),
+        ),
       cities: (regionId: string) => get(`/api/regions/${id(regionId)}/cities`, z.array(citySchema)),
-      cityVisits: (regionId: string) => get(`/api/regions/${id(regionId)}/cities/visits`, z.array(visitedCitySchema)),
+      cityVisits: async (regionId: string) =>
+        get(
+          await route(`/api/regions/${id(regionId)}/cities/visits`, `/api/visited-cities?region=${id(regionId)}`),
+          z.array(visitedCitySchema),
+        ),
     },
     /** Own collections (incl. those you shared) + collections shared with you, de-duplicated. */
     async listCollections(): Promise<CollectionSummary[]> {
+      if (await isCurrent()) {
+        const [mine, sharedWithMe] = await Promise.all([
+          allPages('/api/collections', collectionSummarySchema),
+          allPages('/api/collections?membership=shared', collectionSummarySchema),
+        ]);
+        const ids = new Set(mine.map((c) => c.id));
+        return [...mine, ...sharedWithMe.filter((c) => !ids.has(c.id))];
+      }
       const own: CollectionSummary[] = [];
       let next: string | null | undefined = '/api/collections';
       while (next) {
@@ -799,9 +965,11 @@ export function createClient(
       return [...own, ...shared.filter((c) => !seen.has(c.id))];
     },
     /** A public profile (or your own); 404 when it isn't public. */
-    profile: (username: string) => get(`/auth/user/${id(username)}`, publicProfileSchema),
+    profile: async (username: string) =>
+      get(await route(`/auth/user/${id(username)}`, `/api/users/${id(username)}`), publicProfileSchema),
     /** The same counts as the dashboard, for a public profile (or your own). */
-    profileStats: (username: string) => get(`/api/stats/counts/${id(username)}`, statsSchema),
+    profileStats: async (username: string) =>
+      get(await route(`/api/stats/counts/${id(username)}`, `/api/users/${id(username)}/stats`), statsSchema),
     /** One location with the ids of all its collections. */
     getLocation(locationId: string) {
       return get(`/api/locations/${id(locationId)}`, locationSchema);
@@ -827,28 +995,29 @@ export function createClient(
     listCategories() {
       return get('/api/categories', z.array(categorySchema));
     },
-    searchPlaces(query: string) {
-      return get(`/api/reverse-geocode/search?query=${encodeURIComponent(query)}`, z.array(placeResultSchema));
+    async searchPlaces(query: string) {
+      const q = encodeURIComponent(query);
+      if (await isCurrent())
+        return (await get(`/api/places/search?q=${q}`, z.object({ results: z.array(placeResultSchema) }))).results;
+      return get(`/api/reverse-geocode/search?query=${q}`, z.array(placeResultSchema));
     },
-    reverseGeocode(latitude: number, longitude: number) {
-      return get(`/api/reverse-geocode/reverse_geocode?lat=${latitude}&lon=${longitude}`, reverseGeocodeSchema);
+    async reverseGeocode(latitude: number, longitude: number) {
+      const path = await route('/api/reverse-geocode/reverse_geocode', '/api/places/reverse');
+      return get(`${path}?lat=${latitude}&lon=${longitude}`, reverseGeocodeSchema);
     },
-    listInvites() {
-      return get('/api/collections/invites', z.array(inviteSchema));
+    async listInvites() {
+      return get(await route('/api/collections/invites', '/api/collections/invitations'), z.array(inviteSchema));
     },
     /** Users with a public profile; the shape is checked leniently until verified with a second account. */
-    listUsers() {
+    async listUsers() {
       return get(
-        '/auth/users',
+        await route('/auth/users', '/api/users'),
         z.union([z.array(publicUserSchema), paginatedSchema(publicUserSchema).transform((p) => p.results)]),
       );
     },
-    listApiKeys: () =>
-      get(
-        '/auth/api-keys',
-        z.union([z.array(apiKeySchema), paginatedSchema(apiKeySchema).transform((p) => p.results)]),
-      ),
-    getUser(): Promise<User> {
+    listApiKeys: listOwnKeys,
+    async getUser(): Promise<User> {
+      if (await isCurrent()) return (await get('/api/account', z.object({ user: userSchema }))).user;
       return get('/auth/user-metadata', userSchema);
     },
     /** Top-level field names of a collection, for the sign-in compatibility check (`checkServer`). */
@@ -860,13 +1029,11 @@ export function createClient(
      * so it is matched by its stored `key_prefix`.
      */
     async revokeOwnKey(): Promise<boolean> {
-      const keys = await get(
-        '/auth/api-keys',
-        z.union([z.array(apiKeySchema), paginatedSchema(apiKeySchema).transform((p) => p.results)]),
-      );
+      const keys = await listOwnKeys();
       const own = keys.find((k) => k.key_prefix && apiKey.startsWith(k.key_prefix));
       if (!own) return false;
-      const res = await fetchImpl(`${base}/auth/api-keys/${encodeURIComponent(own.id)}`, {
+      const keyPath = await route('/auth/api-keys', '/api/account/api-keys');
+      const res = await fetchImpl(`${base}${keyPath}/${encodeURIComponent(own.id)}`, {
         method: 'DELETE',
         // Without a JSON content type the website's proxy rejects the DELETE as a cross-site form (403).
         headers: { 'Content-Type': 'application/json', ...authHeaders(apiKey) },

@@ -2,6 +2,7 @@ import { FieldGroup, ListItem } from '@expo/ui';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState, type ReactElement } from 'react';
 
+import { useClient } from '@/auth/session';
 import { agenda, type AgendaDay, type AgendaEvent } from '@/data/calendar';
 import { useCalendar } from '@/data/queries';
 import { useOnline } from '@/data/useOnlineAction';
@@ -26,6 +27,7 @@ export default function CalendarScreen() {
   const { upcoming, past } = useMemo(() => agenda(calendar.data ?? [], today, zone), [calendar.data, today, zone]);
   const online = useOnline();
   const serverFile = useServerFile();
+  const client = useClient();
 
   return (
     <>
@@ -36,12 +38,9 @@ export default function CalendarScreen() {
             accessibilityLabel={tr('calendar.intoPhonesCalendar')}
             disabled={!!serverFile.busy}
             onPress={() =>
-              void serverFile.open(
-                '/api/ics-calendar/generate',
-                'unterwegs.ics',
-                'text/calendar',
-                tr('common.calendar'),
-              )
+              void client
+                .filePath('calendarIcs')
+                .then((path) => serverFile.open(path, 'unterwegs.ics', 'text/calendar', tr('common.calendar')))
             }>
             {tr('calendar.export')}
           </Stack.Toolbar.Button>

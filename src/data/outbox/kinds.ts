@@ -240,7 +240,10 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       // Our order for the items we knew; items someone else added meanwhile keep their place at the end.
       const ordered = orderedDay(fresh, op.date, op.order);
       if (same(ordered, dayItemIds(fresh, op.date))) return skipped;
-      await client.edit.reorderItinerary(ordered.map((id, order) => ({ id, date: op.date, order })));
+      await client.edit.reorderItinerary(
+        op.collectionId,
+        ordered.map((id, order) => ({ id, date: op.date, order })),
+      );
       return sent();
     },
     // Tolerates missing items (they are skipped), so it never depends on one.
@@ -253,7 +256,9 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
     async send({ client }, op, fresh) {
       const item = fresh.itinerary.find((i) => i.id === op.itemId);
       if (!item || item.date === op.date) return skipped;
-      await client.edit.reorderItinerary([{ id: op.itemId, date: op.date, order: dayItemIds(fresh, op.date).length }]);
+      await client.edit.reorderItinerary(op.collectionId, [
+        { id: op.itemId, date: op.date, order: dayItemIds(fresh, op.date).length },
+      ]);
       return sent();
     },
     needs: (op) => [op.itemId],
@@ -263,7 +268,7 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
     show: (t, op) => withoutItineraryItem(t, op.itemId),
     async send({ client }, op, fresh) {
       if (!fresh.itinerary.some((i) => i.id === op.itemId)) return skipped;
-      await client.edit.removeFromItinerary(op.itemId);
+      await client.edit.removeFromItinerary(op.collectionId, op.itemId);
       return sent();
     },
     needs: (op) => [op.itemId],
@@ -293,7 +298,7 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       }
       const { send, kept } = mergeFields(day as unknown as Fields, op.patch, op.base);
       if (Object.keys(send).length > 0)
-        await client.edit.updateDay(day.id, {
+        await client.edit.updateDay(op.collectionId, day.id, {
           name: String(send.name ?? day.name ?? ''),
           description: String(send.description ?? day.description ?? ''),
         });

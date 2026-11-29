@@ -2,6 +2,8 @@
 
 Baseline verified 02.11.2026, with later checks dated in each section (latest 05.11.2026), against the live server with an API key. Sample data: [`samples/`](samples/), schema: [`api/`](api/README.md).
 
+Everything below describes v0.13.1. AdventureLog v0.14.0 moved most of these endpoints (all of `/auth/*` among them). The app detects which layout a server has (`src/api/generation.ts`) and supports both. Paths, shape changes and what was verified are in [research/adventurelog-0.14-compat.md](research/adventurelog-0.14-compat.md).
+
 ## Deployment
 
 |               |                                                                                                                                                                                                                                                                                                                                                                                                      |

@@ -9,6 +9,8 @@ function fixture(failStats = false) {
   const calls: string[] = [];
   const fetcher: typeof fetch = async (input) => {
     const path = new URL(String(input)).pathname;
+    // A v0.13 server: no `/api/server-info` (see `@/api/generation`).
+    if (path === '/api/server-info') return new Response('not found', { status: 404 });
     calls.push(path);
     const stats = path === '/api/stats/dashboard';
     return new Response(
@@ -63,6 +65,8 @@ it('prefetches only the next two collection details through the same single-requ
   const calls: string[] = [];
   const fetcher: typeof fetch = async (input) => {
     const path = new URL(String(input)).pathname;
+    // A v0.13 server: no `/api/server-info` (see `@/api/generation`).
+    if (path === '/api/server-info') return new Response('not found', { status: 404 });
     calls.push(path);
     return new Response(JSON.stringify({ ...sample, id: path.split('/').at(-1) }));
   };
