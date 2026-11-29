@@ -1,0 +1,80 @@
+src/__e2e__/nodeFetch.ts
+  s_c7e6f258c82346::t_f50ba68a408aa3 1-34
+docs/SERVER.md
+  s_c7e6f258c82346::t_2ad0bdddb37037 5-6
+server/unterwegs-login.html
+  s_c7e6f258c82346::t_d6c24c348ebe9a 120-141,147
+  s_c7e6f258c82346::t_8de3b46dae0fbf 159
+src/api/generation.ts
+  s_c7e6f258c82346::t_cfe1781953e696 1-63
+  s_c7e6f258c82346::t_afdff82966f962 64-76
+src/data/__tests__/mainData.test.ts
+  s_c7e6f258c82346::t_26f5b188bcb99a 12-13,68-69
+src/__e2e__/login.e2e.test.ts
+  s_c7e6f258c82346::t_7ae30f1a1abe4c 1-52
+src/api/__tests__/generation.test.ts
+  s_c7e6f258c82346::t_779be53000e556 1-66
+  s_c7e6f258c82346::t_d9f46e0276a09c 67-69
+src/api/client.ts
+  s_c7e6f258c82346::t_3d7a242ffa6398 516,565,587-604,606,612-621,623-641,646-651,727,760,762-763,796,808-809
+  s_c7e6f258c82346::t_4d0332543df1d9 459-486,489-494,842,903,927,930,933,940,948,952
+  s_c7e6f258c82346::t_ff5d6e8703b790 496-500,502,506-510
+  s_c7e6f258c82346::t_9df2ef1006f10f 4
+  s_c7e6f258c82346::t_47ac358928fc03 555-562,724,757
+  s_c7e6f258c82346::t_5f46d016f6018a 377-378,410,495,515,517-518,542,563-564,566-568,655-664,713-714,723,725-726,728,758-759,761,764-788,799,807,810-811,825-826,828-829,831-832,834-835,840-841,843-846,865-868,876,878,882,884,894,900-902,905-909,923,926,928-929,931-932,934-935,937-939,941,945-947,949-951,968-969,971-972,998-1002,1004-1006,1008-1009,1012,1014,1018-1020,1032,1035-1036
+docs/research/adventurelog-0.14-compat.md
+  s_c7e6f258c82346::t_26fc1bb5c0bc98 85
+  s_c7e6f258c82346::t_7210c38d5dca52 5-24
+  s_c7e6f258c82346::t_f94a96daa408fa 1-4,25-36,38-53,55-79,81-84
+  s_c7e6f258c82346::t_2b216a7275a47e 80
+  s_c7e6f258c82346::t_7f9958868a41f0 37
+  s_c7e6f258c82346::t_33f7018b809335 54
+src/__e2e__/serverApi.e2e.test.ts
+  s_c7e6f258c82346::t_6fd0bf77a6aeaf 1-194
+src/__e2e__/offlineSync.e2e.test.ts
+  s_c7e6f258c82346::t_4784cc9f66333d 16-17
+src/api/__tests__/client.test.ts
+  s_c7e6f258c82346::t_448646430085eb 1-9,12-23,653-741
+src/api/schemas.ts
+  s_c7e6f258c82346::t_84edaae89d9aad 182-183,285-296
+src/app/calendar.tsx
+  s_c7e6f258c82346::t_0720d9ef93cb3b 5,30,41-43
+src/auth/__tests__/accountSecurity.test.ts
+  s_c7e6f258c82346::t_10171aec55fd47 15,26-27,38-39,43-46,62-65,67-71
+src/auth/__tests__/serverLogin.test.ts
+  s_c7e6f258c82346::t_b9f9e49f656c27 13,25-26,34-35,176-225
+src/auth/accountSecurity.ts
+  s_c7e6f258c82346::t_ba7beca06add5d 4,11,27-30,34-38,76,106,108-109,119,121,123,137,146,149-150,186
+src/auth/serverLogin.ts
+  s_c7e6f258c82346::t_486a834e462255 7,12-15,25-28,42-51,53-56,87-88,118-119,136-137,143,149,152-153,161,168-188
+src/auth/session.tsx
+  s_c7e6f258c82346::t_4dac961cab3dc7 6,48,70
+src/data/outbox/__tests__/model.test.ts
+  s_c7e6f258c82346::t_142b5ce37b484c 39-40
+src/data/outbox/kinds.ts
+  s_c7e6f258c82346::t_06783706a07798 243-246,259-261,271,301
+src/i18n/locales/de.json
+  s_c7e6f258c82346::t_a7ad4cb822a93e 184
+src/i18n/locales/en.json
+  s_c7e6f258c82346::t_733f83c428e643 184
+src/i18n/locales/ja.json
+  s_c7e6f258c82346::t_9d5bca29a6fcad 180
+src/ui/CollectionHeader.tsx
+  s_c7e6f258c82346::t_221e1322f5b738 15-16,81,312-314,321-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56ef79210f4963d95d411835694544387ed7e2dc",
+  "prompts": {},
+  "sessions": {
+    "s_c7e6f258c82346": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab3e1da4-47d4-46aa-a83d-0aea777b2365",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
