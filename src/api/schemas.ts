@@ -179,6 +179,8 @@ export const checklistSchema = z.object({
 export const itineraryDaySchema = z.object({
   id: str,
   date: str,
+  /** v0.14.0: position in the trip, 1 = first day. */
+  index: z.number().nullish(),
   name: optStr,
   description: optStr,
 });
@@ -280,11 +282,18 @@ export const publicUserSchema = z.object({
 });
 
 /** `GET /auth/user/{username}`: a public profile with its public locations ("adventures") and collections. */
-export const publicProfileSchema = z.object({
-  user: publicUserSchema,
-  adventures: lenientArray(locationSchema, 'adventures').default([]),
-  collections: lenientArray(collectionSummarySchema, 'collections').default([]),
-});
+export const publicProfileSchema = z
+  .object({
+    user: publicUserSchema,
+    adventures: lenientArray(locationSchema, 'adventures').default([]),
+    /** v0.14.0 calls `adventures` `locations`. */
+    locations: lenientArray(locationSchema, 'locations').default([]),
+    collections: lenientArray(collectionSummarySchema, 'collections').default([]),
+  })
+  .transform(({ locations, adventures, ...profile }) => ({
+    ...profile,
+    adventures: adventures.length > 0 ? adventures : locations,
+  }));
 
 export const paginatedSchema = <T extends z.ZodType>(item: T) =>
   z.object({

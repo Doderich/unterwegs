@@ -12,6 +12,8 @@ import { tr } from '@/i18n';
 import { dayLabel } from './dayPlan';
 import { useHeaderSearch } from './HeaderSearch';
 import { toolbarIcon } from './icons';
+import { useClient } from '@/auth/session';
+
 import { safeFileName, useServerFile } from './serverFile';
 import { ScaledText } from './ScaledText';
 import { useColors } from './theme';
@@ -76,6 +78,7 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
   const edits = useCollectionEdits(view);
   const [creating, setCreating] = useState(false);
   const serverFile = useServerFile();
+  const client = useClient();
   const ipadSearch = useHeaderSearch({
     placeholder: tr('search.thisCollection'),
     onChange: onSearch,
@@ -306,24 +309,18 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
             <Stack.Toolbar.MenuAction
               icon={toolbarIcon('pdf') as never}
               onPress={() =>
-                void serverFile.open(
-                  `/api/collections/${collectionId}/export-pdf`,
-                  safeFileName(name, 'pdf'),
-                  'application/pdf',
-                  name,
-                )
+                void client
+                  .filePath('collectionPdf', collectionId)
+                  .then((path) => serverFile.open(path, safeFileName(name, 'pdf'), 'application/pdf', name))
               }>
               {tr('collection.itineraryAsPdf')}
             </Stack.Toolbar.MenuAction>
             <Stack.Toolbar.MenuAction
               icon={toolbarIcon('file') as never}
               onPress={() =>
-                void serverFile.share(
-                  `/api/collections/${collectionId}/export`,
-                  safeFileName(name, 'zip'),
-                  'application/zip',
-                  name,
-                )
+                void client
+                  .filePath('collectionZip', collectionId)
+                  .then((path) => serverFile.share(path, safeFileName(name, 'zip'), 'application/zip', name))
               }>
               {tr('collection.exportZip')}
             </Stack.Toolbar.MenuAction>

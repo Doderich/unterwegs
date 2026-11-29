@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
 import { normalizeServerUrl } from '@/api/client';
+import { apiGeneration, authRoot } from '@/api/generation';
 import { keyedFetch } from '@/api/http';
 import { tr } from '@/i18n';
 
 /*
  * Password, two-factor sign-in and email addresses live in allauth, which doesn't accept the app's API key
  * (docs/SERVER.md → Account). For these the app signs in once more with the account password through allauth's app
- * API (`/auth/app/v1`, the same flow as `passwordLogin`), keeps the session token only in memory while the security
+ * API (`/auth/app/v1`, `/api/auth/app/v1` from v0.14 on; the same flow as `passwordLogin`), keeps the session token only in memory while the security
  * screen is open, and ends it when leaving. Verified against django-allauth 0.63.6, the pinned server's version.
  * Accounts without a password (SSO only) can't do this and keep the website.
  */
@@ -23,11 +24,18 @@ export class SecurityError extends Error {
   }
 }
 
-export type SecuritySession = { base: string; token: string };
+/** `app`: allauth's app API on this server (`…/auth/app/v1`); legacy servers when missing. */
+export type SecuritySession = { base: string; token: string; app?: string };
+
+const appApi = (session: SecuritySession) => session.app ?? `${session.base}/auth/app/v1`;
 
 export type UnlockResult = { status: 'ok'; session: SecuritySession } | { status: 'mfa'; pending: SecuritySession };
 
-const emailSchema = z.object({ email: z.string(), primary: z.boolean().catch(false), verified: z.boolean().catch(false) });
+const emailSchema = z.object({
+  email: z.string(),
+  primary: z.boolean().catch(false),
+  verified: z.boolean().catch(false),
+});
 export type EmailAddress = z.infer<typeof emailSchema>;
 
 const authenticatorSchema = z.object({
@@ -65,7 +73,7 @@ async function call(
 ): Promise<Body> {
   let res: Response;
   try {
-    res = await fetchImpl(`${session.base}/auth/app/v1${path}`, {
+    res = await fetchImpl(`${appApi(session)}${path}`, {
       method,
       credentials: 'omit',
       headers: {
@@ -95,8 +103,10 @@ export async function unlock(
 ): Promise<UnlockResult> {
   const base = normalizeServerUrl(serverUrl);
   let res: Response;
+  let app: string;
   try {
-    res = await fetchImpl(`${base}/auth/app/v1/auth/login`, {
+    app = `${base}${authRoot(await apiGeneration(base, fetchImpl))}/app/v1`;
+    res = await fetchImpl(`${app}/auth/login`, {
       method: 'POST',
       credentials: 'omit',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -106,12 +116,11 @@ export async function unlock(
     throw new SecurityError(tr('common.cantReachServer'));
   }
   const body = (await res.json().catch(() => null)) as
-    | (Body & { data?: { flows?: { id: string; is_pending?: boolean }[] } })
-    | null;
+    (Body & { data?: { flows?: { id: string; is_pending?: boolean }[] } }) | null;
   const token = body?.meta?.session_token;
-  if (res.status === 200 && token) return { status: 'ok', session: { base, token } };
+  if (res.status === 200 && token) return { status: 'ok', session: { base, token, app } };
   if (res.status === 401 && token && body?.data?.flows?.some((f) => f.id === 'mfa_authenticate' && f.is_pending)) {
-    return { status: 'mfa', pending: { base, token } };
+    return { status: 'mfa', pending: { base, token, app } };
   }
   if (res.status === 400 && body?.errors?.[0]?.code === 'username_password_mismatch')
     throw new SecurityError(tr('accountSecurity.wrongPassword'));
@@ -125,7 +134,7 @@ export async function confirmUnlock(
 ): Promise<SecuritySession> {
   try {
     const body = await call(pending, 'POST', '/auth/2fa/authenticate', { code: code.replace(/\s/g, '') }, fetchImpl);
-    return { base: pending.base, token: body.meta?.session_token ?? pending.token };
+    return { ...pending, token: body.meta?.session_token ?? pending.token };
   } catch (e) {
     if (e instanceof SecurityError && !e.expired) throw new SecurityError(tr('serverLogin.wrongOrExpiredCode'));
     throw e;
@@ -134,10 +143,11 @@ export async function confirmUnlock(
 
 /** Ends the session; best effort, a session left behind expires on the server. */
 export async function lock(session: SecuritySession, fetchImpl: typeof fetch = keyedFetch): Promise<void> {
-  await fetchImpl(`${session.base}/auth/app/v1/auth/session`, {
+  await fetchImpl(`${appApi(session)}/auth/session`, {
     method: 'DELETE',
     credentials: 'omit',
-    headers: { 'X-Session-Token': session.token },
+    // Without a JSON content type the website's proxy rejects the DELETE as a cross-site form (403).
+    headers: { 'Content-Type': 'application/json', 'X-Session-Token': session.token },
   }).catch(() => undefined);
 }
 
@@ -173,11 +183,7 @@ export async function removeEmail(session: SecuritySession, email: string, fetch
   return emails(await call(session, 'DELETE', '/account/email', { email }, fetchImpl));
 }
 
-export async function makePrimaryEmail(
-  session: SecuritySession,
-  email: string,
-  fetchImpl: typeof fetch = keyedFetch,
-) {
+export async function makePrimaryEmail(session: SecuritySession, email: string, fetchImpl: typeof fetch = keyedFetch) {
   return emails(await call(session, 'PATCH', '/account/email', { email, primary: true }, fetchImpl));
 }
 

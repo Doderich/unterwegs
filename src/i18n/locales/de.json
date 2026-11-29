@@ -181,6 +181,7 @@
     "oneEmojiAsOnWebsite": "Ein Emoji, wie auf der Website."
   },
   "client": {
+    "dayNotInTrip": "Dieser Tag gehört nicht (mehr) zur Sammlung.",
     "nothingInTripHasDate": "In dieser Sammlung hat nichts ein Datum innerhalb der Tage der Sammlung.",
     "unexpectedResponseFromPath": "Unerwartete Antwort von {path}"
   },

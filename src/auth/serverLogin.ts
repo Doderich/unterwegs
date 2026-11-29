@@ -4,13 +4,15 @@ import * as Device from 'expo-device';
 import { z } from 'zod';
 
 import { normalizeServerUrl } from '@/api/client';
+import { apiGeneration, authRoot, forgetServerInfo } from '@/api/generation';
 import { keyedFetch } from '@/api/http';
 import { tr } from '@/i18n';
 
 /*
- * Logins that end in an API key for this device. The website's SvelteKit proxy adds CSRF itself and
- * strips Set-Cookie, but forwards a `sessionid` cookie we send. allauth's app-client session token is
- * the Django session key, so it works as that cookie for `POST /auth/api-keys/`.
+ * Logins that end in an API key for this device. Legacy servers (v0.13): the website's SvelteKit proxy adds CSRF
+ * itself and strips Set-Cookie, but forwards a `sessionid` cookie we send. allauth's app-client session token is
+ * the Django session key, so it works as that cookie for `POST /auth/api-keys/`. v0.14 accepts the token as
+ * `X-Session-Token` on its own API (`POST /api/account/api-keys`). See `@/api/generation`.
  */
 
 export class LoginError extends Error {
@@ -20,7 +22,10 @@ export class LoginError extends Error {
   }
 }
 
-const providersSchema = z.array(z.object({ name: z.string(), url: z.string(), usage_required: z.boolean().nullish() }));
+const providerSchema = z.object({ name: z.string(), url: z.string(), usage_required: z.boolean().nullish() });
+const providersSchema = z.array(providerSchema);
+/** v0.14 `GET /api/auth/config`. */
+const authConfigSchema = z.object({ social_providers: z.array(providerSchema).default([]) });
 
 export type LoginOptions = {
   /** SSO providers, each opened in a WebView. */
@@ -34,9 +39,21 @@ export async function fetchLoginOptions(
   fetchImpl: typeof fetch = keyedFetch,
 ): Promise<LoginOptions> {
   const base = normalizeServerUrl(serverUrl);
-  const res = await fetchImpl(`${base}/auth/social-providers`, { headers: { Accept: 'application/json' } });
+  // The start of every sign-in: ask the server afresh, it may have been upgraded since the app last asked.
+  forgetServerInfo(base);
+  let current: boolean;
+  try {
+    current = (await apiGeneration(base, fetchImpl)) === 'current';
+  } catch {
+    throw new LoginError(tr('common.cantReachServer'));
+  }
+  const path = current ? '/api/auth/config' : '/auth/social-providers';
+  const res = await fetchImpl(`${base}${path}`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new LoginError(tr('common.cantReachServer'));
-  const parsed = providersSchema.safeParse(await res.json().catch(() => null));
+  const body: unknown = await res.json().catch(() => null);
+  const parsed = current
+    ? authConfigSchema.transform((c) => c.social_providers).safeParse(body)
+    : providersSchema.safeParse(body);
   if (!parsed.success) throw new LoginError(tr('serverLogin.isntAdventurelogServer'));
   return {
     providers: parsed.data.map((p) => ({ name: p.name, url: p.url })),
@@ -67,7 +84,8 @@ export async function passwordLogin(
   fetchImpl: typeof fetch = keyedFetch,
 ): Promise<PasswordLoginResult> {
   const base = normalizeServerUrl(serverUrl);
-  const res = await fetchImpl(`${base}/auth/app/v1/auth/login`, {
+  const root = authRoot(await apiGeneration(base, fetchImpl));
+  const res = await fetchImpl(`${base}${root}/app/v1/auth/login`, {
     method: 'POST',
     credentials: 'omit',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -97,7 +115,8 @@ export async function confirmMfa(
   fetchImpl: typeof fetch = keyedFetch,
 ): Promise<string> {
   const base = normalizeServerUrl(serverUrl);
-  const res = await fetchImpl(`${base}/auth/app/v1/auth/2fa/authenticate`, {
+  const root = authRoot(await apiGeneration(base, fetchImpl));
+  const res = await fetchImpl(`${base}${root}/app/v1/auth/2fa/authenticate`, {
     method: 'POST',
     credentials: 'omit',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
@@ -114,22 +133,24 @@ export async function createKeyFromSession(
   sessionToken: string,
   fetchImpl: typeof fetch = keyedFetch,
 ): Promise<string> {
-  const res = await fetchImpl(`${base}/auth/api-keys`, {
+  const current = (await apiGeneration(base, fetchImpl)) === 'current';
+  const res = await fetchImpl(`${base}${current ? '/api/account/api-keys' : '/auth/api-keys'}`, {
     method: 'POST',
     credentials: 'omit',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      Cookie: `sessionid=${sessionToken}`,
+      ...(current ? { 'X-Session-Token': sessionToken } : { Cookie: `sessionid=${sessionToken}` }),
     },
     body: JSON.stringify({ name: deviceKeyName() }),
   });
   const body = (await json(res)) as { key?: string } | null;
   if (!res.ok || !body?.key) throw new LoginError(tr('serverLogin.signedInButServerDidnt'));
-  await fetchImpl(`${base}/auth/app/v1/auth/session`, {
+  await fetchImpl(`${base}${current ? '/api/auth' : '/auth'}/app/v1/auth/session`, {
     method: 'DELETE',
     credentials: 'omit',
-    headers: { 'X-Session-Token': sessionToken },
+    // Without a JSON content type the website's proxy rejects the DELETE as a cross-site form (403).
+    headers: { 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
   }).catch(() => undefined);
   return body.key;
 }
@@ -137,24 +158,34 @@ export async function createKeyFromSession(
 /**
  * Injected into the SSO WebView once it is back on the website: if the session is logged in, create
  * this device's key (same-origin, the proxy adds CSRF), post it to the app and end the web session.
+ * `/api/server-info` exists from v0.14 on, which moved these endpoints under `/api/`.
  */
 export function ssoKeyScript(keyName: string): string {
   return `(function () {
   if (window.__unterwegsKey) return;
   window.__unterwegsKey = true;
   var post = function (m) { window.ReactNativeWebView.postMessage(JSON.stringify(m)); };
-  fetch('/auth/user-metadata/', { credentials: 'include', headers: { Accept: 'application/json' } })
-    .then(function (r) {
-      if (!r.ok) { window.__unterwegsKey = false; post({ signedOut: true }); return null; }
-      return fetch('/auth/api-keys/', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ name: ${JSON.stringify(keyName)} })
-      }).then(function (k) { return k.json(); }).then(function (k) {
-        if (!k || !k.key) { post({ error: 'no-key' }); return; }
-        post({ key: k.key });
-        fetch('/auth/browser/v1/auth/session', { method: 'DELETE', credentials: 'include' }).catch(function () {});
+  var json = { Accept: 'application/json' };
+  fetch('/api/server-info', { credentials: 'omit', headers: json })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .catch(function () { return null; })
+    .then(function (info) {
+      var current = !!(info && typeof info.version === 'string');
+      var me = current ? '/api/account' : '/auth/user-metadata/';
+      var keys = current ? '/api/account/api-keys' : '/auth/api-keys/';
+      var session = current ? '/api/auth/browser/v1/auth/session' : '/auth/browser/v1/auth/session';
+      return fetch(me, { credentials: 'include', headers: json }).then(function (r) {
+        if (!r.ok) { window.__unterwegsKey = false; post({ signedOut: true }); return null; }
+        return fetch(keys, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ name: ${JSON.stringify(keyName)} })
+        }).then(function (k) { return k.json(); }).then(function (k) {
+          if (!k || !k.key) { post({ error: 'no-key' }); return; }
+          post({ key: k.key });
+          fetch(session, { method: 'DELETE', credentials: 'include' }).catch(function () {});
+        });
       });
     })
     .catch(function (e) { window.__unterwegsKey = false; post({ error: String(e) }); });

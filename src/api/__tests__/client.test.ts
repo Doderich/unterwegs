@@ -1,5 +1,25 @@
-import { ApiError, AuthError, createClient, isAuthFailure, normalizePath, SchemaError } from '../client';
+import {
+  ApiError,
+  AuthError,
+  createClient as createAnyClient,
+  isAuthFailure,
+  normalizePath,
+  SchemaError,
+} from '../client';
+import { forgetServerInfo } from '../generation';
 import type { MultipartUpload } from '../upload';
+
+/** A v0.13 server: no `/api/server-info`. Test fakes below only describe the other endpoints. */
+function legacyServer(impl: typeof fetch): typeof fetch {
+  return (async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url).endsWith('/api/server-info')
+      ? new Response('not found', { status: 404 })
+      : impl(url, init)) as typeof fetch;
+}
+const createClient = (...[credentials, fetchImpl, upload]: Parameters<typeof createAnyClient>) =>
+  createAnyClient(credentials, fetchImpl && legacyServer(fetchImpl), upload);
+
+beforeEach(() => forgetServerInfo());
 
 function fakeFetch(routes: Record<string, { status?: number; body: unknown }>) {
   const calls: { url: string; headers: Record<string, string> }[] = [];
@@ -629,4 +649,93 @@ it('creates a standalone location with no collection membership and follows the 
   expect(JSON.parse(requests[0].body!)).toEqual({ name: 'Garden', collections: [] });
   await expect(client.listLocations()).resolves.toHaveLength(2);
   expect(requests.at(-1)?.url).toBe('https://al.example/api/locations?page=2');
+});
+
+describe('createClient against v0.14 (current API)', () => {
+  /** A v0.14 server: answers `/api/server-info`, records the other calls, answers them from `routes` or `{}`. */
+  function currentServer(routes: Record<string, unknown> = {}) {
+    const calls: string[] = [];
+    const impl = (async (url: string, init?: RequestInit) => {
+      const path = url.replace('https://al.example', '');
+      if (path === '/api/server-info') return new Response(JSON.stringify({ version: 'v0.14.0', capabilities: [] }));
+      calls.push(`${init?.method ?? 'GET'} ${path}${init?.body ? ` ${init.body}` : ''}`);
+      const key = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
+      return new Response(JSON.stringify(key in routes ? routes[key] : {}), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { client: createAnyClient(creds, impl), calls };
+  }
+
+  const page = (results: unknown[]) => ({ count: results.length, next: null, previous: null, results });
+  const days = [
+    { id: 'd1', date: '2027-03-01', index: 1 },
+    { id: 'd2', date: '2027-03-02', index: 2 },
+  ];
+
+  it('reads own and shared collections as pages and the account from /api/account', async () => {
+    const { client, calls } = currentServer({
+      'GET /api/collections': page([collection('a', 'A')]),
+      'GET /api/account': { user: { username: 'ada' } },
+    });
+    // Both lists come from the same fake, so the shared one repeats `a`: it must not show up twice.
+    expect((await client.listCollections()).map((c) => c.id)).toEqual(['a']);
+    expect((await client.getUser()).username).toBe('ada');
+    expect(calls).toEqual(['GET /api/collections', 'GET /api/collections?membership=shared', 'GET /api/account']);
+  });
+
+  it('uses the renamed and nested endpoints', async () => {
+    const { client, calls } = currentServer({
+      'GET /api/collections/c/days': days,
+      'POST /api/lodgings': { id: 'l', name: 'Ryokan' },
+      'POST /api/visited-regions': { id: 1, region: 'JP-13' },
+      'GET /api/places/search': { count: 0, results: [{ lat: 1, lon: 2, name: 'Kyoto' }] },
+      'GET /api/collections/invitations': [],
+      'GET /api/account/api-keys': [],
+      'POST /api/collections/c/itinerary/reorder': { items: [], updated_objects: [] },
+      'POST /api/collections/c/itinerary-items': { id: 'i', content_type: 'location', object_id: 'o' },
+      'PATCH /api/collections/c/days/d2': { id: 'd2', date: '2027-03-02' },
+    });
+    await client.edit.createLodging({ name: 'Ryokan', collection: 'c' });
+    await client.edit.markRegionVisited('JP-13');
+    expect((await client.searchPlaces('Kyoto')).map((p) => p.name)).toEqual(['Kyoto']);
+    await client.listInvites();
+    await client.listApiKeys();
+    await client.edit.shareCollection('c', 'u1');
+    await client.edit.unshareCollection('c', 'u1');
+    await client.edit.acceptInvite('c');
+    await client.edit.addToItinerary({
+      collection: 'c',
+      content_type: 'location',
+      object_id: 'o',
+      date: '2027-03-02',
+      order: 0,
+    });
+    await client.edit.reorderItinerary('c', [{ id: 'i', date: '2027-03-01', order: 0 }]);
+    await client.edit.removeFromItinerary('c', 'i');
+    await client.edit.createDay({ collection: 'c', date: '2027-03-02', name: 'Kyoto', description: '' });
+    expect(await client.filePath('collectionPdf', 'c')).toBe('/api/collections/c/pdf');
+    expect(calls).toEqual([
+      'POST /api/lodgings {"name":"Ryokan","collection":"c"}',
+      'POST /api/visited-regions {"region":"JP-13"}',
+      'GET /api/places/search?q=Kyoto',
+      'GET /api/collections/invitations',
+      'GET /api/account/api-keys',
+      'POST /api/collections/c/invites {"user":"u1","role":"editor"}',
+      'DELETE /api/collections/c/members/u1',
+      'POST /api/collections/c/invitation/accept',
+      'GET /api/collections/c/days',
+      'POST /api/collections/c/itinerary-items {"content_type":"location","object_id":"o","date":"2027-03-02","order":0,"day_index":2}',
+      'GET /api/collections/c/days',
+      'POST /api/collections/c/itinerary/reorder {"items":[{"id":"i","date":"2027-03-01","order":0,"day_index":1}]}',
+      'DELETE /api/collections/c/itinerary-items/i',
+      'GET /api/collections/c/days',
+      'PATCH /api/collections/c/days/d2 {"name":"Kyoto","description":""}',
+    ]);
+  });
+
+  it('refuses to put an item on a date the trip does not have', async () => {
+    const { client } = currentServer({ 'GET /api/collections/c/days': days });
+    await expect(client.edit.reorderItinerary('c', [{ id: 'i', date: '2027-04-01', order: 0 }])).rejects.toBeInstanceOf(
+      ApiError,
+    );
+  });
 });

@@ -12,6 +12,7 @@ import {
   twoFactorState,
   unlock,
 } from '../accountSecurity';
+import { forgetServerInfo } from '@/api/generation';
 
 const server = 'https://adventurelog.example.com';
 const session = { base: server, token: 'sess-1' };
@@ -22,6 +23,8 @@ type Call = { url: string; init?: RequestInit };
 function fakeFetch(...responses: { status: number; body?: unknown }[]) {
   const calls: Call[] = [];
   const impl = (async (url: string, init?: RequestInit) => {
+    // A v0.13 server: no `/api/server-info` (see `@/api/generation`).
+    if (url.endsWith('/api/server-info')) return new Response('not found', { status: 404 });
     calls.push({ url, init });
     const r = responses.shift() ?? { status: 200, body: {} };
     return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status });
@@ -32,10 +35,15 @@ function fakeFetch(...responses: { status: number; body?: unknown }[]) {
 const headers = (c: Call) => c.init?.headers as Record<string, string>;
 const sent = (c: Call) => JSON.parse(c.init?.body as string);
 
+beforeEach(() => forgetServerInfo());
+
 describe('unlock', () => {
   it('signs in through the allauth app API and keeps only the session token', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { meta: { session_token: 'sess-1' } } });
-    await expect(unlock(`${server}/`, 'Ada', 'secret', impl)).resolves.toEqual({ status: 'ok', session });
+    await expect(unlock(`${server}/`, 'Ada', 'secret', impl)).resolves.toEqual({
+      status: 'ok',
+      session: { ...session, app: `${server}/auth/app/v1` },
+    });
     expect(calls[0].url).toBe(`${server}/auth/app/v1/auth/login`);
     expect(sent(calls[0])).toEqual({ username: 'ada', password: 'secret' });
     // Never with the API key or a cookie: this is a session of its own.
@@ -51,9 +59,16 @@ describe('unlock', () => {
       { status: 200, body: { meta: { session_token: 'sess-2' } } },
     );
     const result = await unlock(server, 'ada', 'secret', impl);
-    expect(result).toEqual({ status: 'mfa', pending: { base: server, token: 'pending' } });
+    expect(result).toEqual({
+      status: 'mfa',
+      pending: { base: server, token: 'pending', app: `${server}/auth/app/v1` },
+    });
     if (result.status !== 'mfa') return;
-    await expect(confirmUnlock(result.pending, '123 456', impl)).resolves.toEqual({ base: server, token: 'sess-2' });
+    await expect(confirmUnlock(result.pending, '123 456', impl)).resolves.toEqual({
+      base: server,
+      token: 'sess-2',
+      app: `${server}/auth/app/v1`,
+    });
     expect(calls[1].url).toBe(`${server}/auth/app/v1/auth/2fa/authenticate`);
     expect(headers(calls[1])['X-Session-Token']).toBe('pending');
     expect(sent(calls[1])).toEqual({ code: '123456' });

@@ -117,13 +117,34 @@
             });
         }
 
-        fetch('/auth/user-metadata', { credentials: 'include', headers: { Accept: 'application/json' } })
+        // AdventureLog v0.14 moved the account endpoints under /api/; only v0.14+ answers /api/server-info.
+        var paths = {
+          me: '/auth/user-metadata',
+          keys: '/auth/api-keys',
+          session: '/auth/browser/v1/auth/session',
+        };
+        fetch('/api/server-info', { credentials: 'omit', headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .catch(function () {
+            return null;
+          })
+          .then(function (info) {
+            if (info && typeof info.version === 'string')
+              paths = {
+                me: '/api/account',
+                keys: '/api/account/api-keys',
+                session: '/api/auth/browser/v1/auth/session',
+              };
+            return fetch(paths.me, { credentials: 'include', headers: { Accept: 'application/json' } });
+          })
           .then(function (r) {
             if (!r.ok) {
               finish(new URLSearchParams({ error: 'signed-out' }));
               return null;
             }
-            return fetch('/auth/api-keys', {
+            return fetch(paths.keys, {
               method: 'POST',
               credentials: 'include',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -135,7 +156,7 @@
               .then(function (k) {
                 var key = k && k.key;
                 // End the web session either way: the app only keeps the API key.
-                return fetch('/auth/browser/v1/auth/session', { method: 'DELETE', credentials: 'include' })
+                return fetch(paths.session, { method: 'DELETE', credentials: 'include' })
                   .catch(function () {})
                   .then(function () {
                     return key ? result(key) : new URLSearchParams({ error: 'no-key' });

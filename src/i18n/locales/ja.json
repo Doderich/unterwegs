@@ -177,6 +177,7 @@
     "oneEmojiAsOnWebsite": "絵文字を1つ入力します(ウェブサイトと同じ)。"
   },
   "client": {
+    "dayNotInTrip": "この日はコレクションに含まれていません。",
     "nothingInTripHasDate": "このコレクションには、コレクション日程内の日付を持つ項目がありません。",
     "unexpectedResponseFromPath": "{path}から予期しない応答がありました"
   },

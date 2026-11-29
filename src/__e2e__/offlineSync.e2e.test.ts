@@ -7,12 +7,13 @@
  * then the real outbox syncs. A throwaway collection is created and deleted again.
  */
 import { readFileSync } from 'fs';
-import { request as httpsRequest } from 'https';
 
 import { createClient, type ApiClient } from '@/api/client';
 import type { Collection } from '@/api/schemas';
 
 import { createOutbox, type KeyValueStore } from '../data/outbox/queue';
+
+import { nodeFetch } from './nodeFetch';
 
 const server = process.env.E2E_SERVER;
 const keyFile = process.env.E2E_KEY_FILE;
@@ -30,29 +31,6 @@ function memoryStore(): KeyValueStore {
 }
 
 jest.setTimeout(120_000);
-
-/** Node's own HTTPS (the preset replaces global fetch with a mock). Enough of fetch for the API client. */
-const nodeFetch = ((url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-  new Promise((resolve, reject) => {
-    const req = httpsRequest(url, { method: init.method ?? 'GET', headers: init.headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const body = Buffer.concat(chunks).toString('utf8');
-        const status = res.statusCode ?? 0;
-        resolve({
-          status,
-          ok: status >= 200 && status < 300,
-          headers: { get: (h: string) => (res.headers[h.toLowerCase()] as string | undefined) ?? null },
-          json: async () => JSON.parse(body),
-          text: async () => body,
-        });
-      });
-    });
-    req.on('error', reject);
-    if (init.body) req.write(init.body);
-    req.end();
-  })) as unknown as typeof fetch;
 
 run('offline edits against the real server', () => {
   let client: ApiClient;

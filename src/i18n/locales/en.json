@@ -181,6 +181,7 @@
     "oneEmojiAsOnWebsite": "One emoji, as on the website."
   },
   "client": {
+    "dayNotInTrip": "This day is not (or no longer) part of the collection.",
     "nothingInTripHasDate": "Nothing in this collection has a date within its days.",
     "unexpectedResponseFromPath": "Unexpected response from {path}"
   },

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AuthError, createClient, type ApiClient, type Credentials } from '@/api/client';
 import { checkServer, clearCompatIssues } from '@/api/compat';
 import { isMissingEndpoint, isUnreadable } from '@/api/errors';
+import { forgetServerInfo } from '@/api/generation';
 import { clearOutbox } from '@/data/outbox';
 
 import { clearCredentials, loadCredentials, saveCredentials } from './keyStore';
@@ -44,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (creds: Credentials) => {
     // Verify before storing so a typo doesn't leave the app half signed in.
+    forgetServerInfo();
     const client = createClient(creds);
     await client.getUser();
     // And that this server answers in a shape the app can read (UnsupportedServerError otherwise).
@@ -65,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Waiting edits belong to this account and server; Settings warns before signing out with any.
     clearOutbox();
     clearCompatIssues();
+    forgetServerInfo();
     setWipe(!!options?.wipe);
     setCredentials(null);
   }, []);
