@@ -22,10 +22,10 @@ The signed APK, checksum and matching R8/JavaScript maps are retained under `bui
 
 Release record, **09.11.2026** (runtime **1.6.1**):
 
-| Platform | Version / build | Result |
-| --- | --- | --- |
-| Android | **1.6.1-29903862** | Latest GitHub release, available through Obtainium. ARM64 APK **33,435,078 bytes**, universal APK **78,674,652 bytes**. Both upload certificates match the published 1.5.1 APK; published digests are verified below. No server preset. |
-| iOS | **1.6.1 (202611091342)** | Archive and App Store Connect upload succeeded. Processing and TestFlight tester availability are not independently confirmed. No server preset. Apple reported non-blocking missing vendor-framework dSYM warnings. Archive: `build/testflight/production-1.6.1-202611091342/`. |
+| Platform | Version / build          | Result                                                                                                                                                                                                                                                                           |
+| -------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android  | **1.6.1-29903862**       | Latest GitHub release, available through Obtainium. ARM64 APK **33,435,078 bytes**, universal APK **78,674,652 bytes**. Both upload certificates match the published 1.5.1 APK; published digests are verified below. No server preset.                                          |
+| iOS      | **1.6.1 (202611091342)** | Archive and App Store Connect upload succeeded. Processing and TestFlight tester availability are not independently confirmed. No server preset. Apple reported non-blocking missing vendor-framework dSYM warnings. Archive: `build/testflight/production-1.6.1-202611091342/`. |
 
 Built from `684ddf7` (PR #23, merged into `main` as `0cca456`; application/config contents match). The permission-localization update adds native iOS resources, so this release bumps the runtime from 1.6.0 to **1.6.1** and needs new binaries. Older runtimes do not receive 1.6.1 OTA updates. The release includes currency conversion and local history, offline units, home/destination clocks, editable local travel essentials, lodging address cards, offline readiness, native account security/backup restoration, simpler screens and the merged provider/image fixes.
 
@@ -35,15 +35,16 @@ Android SHA-256: ARM64 `7ff867710a7c4f8b43d5c5d33bf8cad03a816e8ee342e7bb2571e236
 
 Initial build attempts stopped after disk exhaustion, and the 1Password desktop connection was restored. Only generated development-build caches were removed; previous release artifacts and signing material were retained. A preliminary 1.6.0 iOS upload was interrupted during analysis before confirmed completion; its TestFlight state is not verified. The final release to use is **1.6.1 (202611091342)**.
 
-### 1.6.0 iOS release
+Over-the-air update on **29.11.2026**: `a8e3b44` (PR #25, AdventureLog v0.14 support alongside v0.13: the app detects the server's API layout through `/api/server-info` and uses the matching paths for sign-in, data and day-plan writes; allauth app sessions now actually end). JavaScript only, runtime **1.6.1**. Published to branch `staging` at 20:55 UTC (ios `17959857425941`, android `17959857425902`, group `85b78c72-64c6-4ec8-8469-2dc72a934f9e`), then to `production` with `--public` at 20:56 UTC (ios `17959857823071`, android `17959857823072`, group `9da6d9fc-88a5-4097-b376-b8a5eeb3ce97`). The production manifests at runtime 1.6.1 return the new update on both platforms. It reaches every 1.6.1 build on the next start after download. Preflight in the publish script: typecheck, **82 suites / 599 tests** (3 suites/14 tests skipped: the live checks), lint (one existing warning). Verified live against a v0.14.0 staging server (`src/__e2e__`, see [research/adventurelog-0.14-compat.md](research/adventurelog-0.14-compat.md)); against v0.13.1 through the unchanged unit tests. Not yet checked on a phone.
 
+### 1.6.0 iOS release
 
 Release record, **09.11.2026** (runtime **1.6.0**), iOS only:
 
 | Platform | Version / build          | Result                                                                                                                                                                                                                                                                          |
 | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | iOS      | **1.6.0 (202611090754)** | Archive and App Store Connect upload succeeded. Processing and TestFlight tester availability are not independently confirmed. No preset. Apple again reported non-blocking missing vendor-framework dSYM warnings. Archive: `build/testflight/production-1.6.0-202611090754/`. |
-| Android  | none yet                 | At that point Android remained on 1.5.1; superseded by 1.6.1 above.                                                                                                                                                                                                                          |
+| Android  | none yet                 | At that point Android remained on 1.5.1; superseded by 1.6.1 above.                                                                                                                                                                                                             |
 
 Built from `a504931` on `feat/ipad-layout` (later merged to `main`). This is a native release: `ios.supportsTablet` makes the app run on iPad (and on Apple silicon Macs as "Designed for iPad"), so 1.5.1 builds do not receive this JavaScript over the air. It adds the iPad layout (collection tabs in the header, search beside the toolbar), the day map, photo cards in every list (two columns on iPad), the multi-photo hero and the grouped collection search with library places. Preflight: typecheck, **69 suites / 509 tests** (2 skipped), lint (one existing warning). Checked on iPad and iPhone simulators and the Android emulator; the release binary has not had a separate installed-device pass.
 
