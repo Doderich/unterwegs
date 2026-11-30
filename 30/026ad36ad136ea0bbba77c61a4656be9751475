@@ -1,0 +1,54 @@
+src/data/queryKeys.ts
+  s_862a8a870160b0::t_d7ae28c59a3c75 7-8
+src/data/queries.ts
+  s_862a8a870160b0::t_d7ae28c59a3c75 56-69
+src/app/collection-share/[collectionId].tsx
+  s_862a8a870160b0::t_4c96748be62cb8 3,6-7,9,15,20-25,43-48,125-331,381-383,386-398,400-410
+src/app/note-edit/[collectionId].tsx
+  s_862a8a870160b0::t_9a88ebbf1e9c32 18
+  s_862a8a870160b0::t_eafa18f5fea618 42-44,74,114-121
+docs/FEATURES.md
+  s_862a8a870160b0::t_9903eff92119a9 88-100
+src/i18n/locales/en.json
+  s_862a8a870160b0::t_e5f38829ce0206 23-25,32-34,251,253-262,265-266,268-269,273-274,276-281,283,285-295,297,299-300,302-312,907-908
+GLOSSARY.md
+  s_862a8a870160b0::t_9903eff92119a9 39-45
+src/__e2e__/v014.e2e.test.ts
+  s_862a8a870160b0::t_e63e70d154675e 135-170
+src/api/schemas.ts
+  s_862a8a870160b0::t_a473ff00da402b 186-187,290-293,631-656
+  s_862a8a870160b0::t_d7ae28c59a3c75 382-383
+src/app/account/index.tsx
+  s_862a8a870160b0::t_9e42591cae88cb 56-59,97-109,117,130-134,170-172,279
+src/i18n/locales/de.json
+  s_862a8a870160b0::t_e5f38829ce0206 23-25,32-34,251,253-262,265-266,268-269,273-274,276-281,283,285-295,297,299-300,302-312,907-908
+src/api/client.ts
+  s_862a8a870160b0::t_a473ff00da402b 51,65-88,891-898,949-959,1034-1035
+  s_862a8a870160b0::t_d7ae28c59a3c75 627
+src/data/useCollectionsActions.ts
+  s_862a8a870160b0::t_d7ae28c59a3c75 3,53-66
+src/data/affected.ts
+  s_862a8a870160b0::t_d7ae28c59a3c75 37
+docs/SERVER.md
+  s_862a8a870160b0::t_9903eff92119a9 238-244
+src/i18n/locales/ja.json
+  s_862a8a870160b0::t_e5f38829ce0206 23-25,32-34,247,249-257,260-261,263-264,268-269,271-276,278,280-290,292,294-295,297-307,886-887
+src/data/__tests__/affected.test.ts
+  s_862a8a870160b0::t_fdd0a038abc977 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30026ad36ad136ea0bbba77c61a4656be9751475",
+  "prompts": {},
+  "sessions": {
+    "s_862a8a870160b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c258958-5a3e-40e9-96ba-a3c4b091de12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
