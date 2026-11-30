@@ -7,6 +7,7 @@ import { clearCurrencyHistory } from '@/utilities/currencyStore';
 
 import { clearFileCache } from './fileCache';
 import { clearKeyedImages } from './imageCache';
+import { clearTripBooks } from './tripBook';
 
 /**
  * Removes what the signed-in account left on the device besides the query cache: downloaded files and exports,
@@ -28,6 +29,7 @@ export async function wipeLocalData(): Promise<void> {
     clearFileCache();
     clearKeyedImages();
     clearExports();
+    clearTripBooks();
   } catch {
     // Retried on the next start while signed out.
   }

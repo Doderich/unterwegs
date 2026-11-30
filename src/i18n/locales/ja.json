@@ -1450,5 +1450,29 @@
     "someone": "誰か",
     "viewersSeeNoChanges": "閲覧者には変更履歴は表示されません。",
     "write": "書く"
+  },
+  "tripBook": {
+    "couldNotMake": "PDFを作成できませんでした",
+    "deleteConfirm": "端末からPDFを削除しますか?",
+    "deleteFromPhone": "端末から削除",
+    "fieldGuide": "フィールドガイド",
+    "fieldGuideHint": "概要地図、チェックリスト、場所ごとの記入欄。端末に保存され、オフラインでも開けます。",
+    "makeAgain": "作り直す",
+    "makeAndKeep": "作成して端末に保存",
+    "making": "作成中…",
+    "needsConnection": "作成には接続が必要です。保存済みのものはオフラインでも開けます。",
+    "notSavedYet": "まだ端末にありません",
+    "open": "開く",
+    "options": "オプション",
+    "paper": "用紙サイズ",
+    "photos": "写真を含める",
+    "photosHint": "なしにするとファイルが小さくなりインクも節約できます",
+    "savedAt": "{time}に保存",
+    "tookTooLong": "サーバーの処理に時間がかかっています。後でもう一度お試しください。",
+    "tripBook": "トリップブック",
+    "tripBookHint": "表紙、概要地図、予約と費用、そして日ごとの地図と予定のページ。端末に保存され、オフラインでも開けます。",
+    "waiting": "サーバーを待っています…",
+    "writingSpace": "書き込み欄",
+    "writingSpaceHint": "各日にメモ用の行を追加"
   }
 }

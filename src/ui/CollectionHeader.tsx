@@ -316,9 +316,12 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
             <Stack.Toolbar.MenuAction
               icon={toolbarIcon('pdf') as never}
               onPress={() =>
-                void client
-                  .filePath('collectionPdf', collectionId)
-                  .then((path) => serverFile.open(path, safeFileName(name, 'pdf'), 'application/pdf', name))
+                // v0.14: the Trip Book, made in the background and kept offline.
+                view.collection.audience
+                  ? router.push({ pathname: '/trip-book/[collectionId]', params: { collectionId } })
+                  : void client
+                      .filePath('collectionPdf', collectionId)
+                      .then((path) => serverFile.open(path, safeFileName(name, 'pdf'), 'application/pdf', name))
               }>
               {tr('collection.itineraryAsPdf')}
             </Stack.Toolbar.MenuAction>

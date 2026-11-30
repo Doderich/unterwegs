@@ -1495,5 +1495,29 @@
     "someone": "Someone",
     "viewersSeeNoChanges": "Viewers don’t see the changes.",
     "write": "Write"
+  },
+  "tripBook": {
+    "couldNotMake": "PDF not made",
+    "deleteConfirm": "Delete the PDF from the phone?",
+    "deleteFromPhone": "Delete from the phone",
+    "fieldGuide": "Field Guide",
+    "fieldGuideHint": "An overview map, a checklist and an entry per place to tick and write in. Stays on the phone and opens without a connection.",
+    "makeAgain": "Make again",
+    "makeAndKeep": "Make and keep on the phone",
+    "making": "Making it…",
+    "needsConnection": "Making it needs a connection; the saved one opens without.",
+    "notSavedYet": "Not on the phone yet",
+    "open": "Open",
+    "options": "Options",
+    "paper": "Paper size",
+    "photos": "With photos",
+    "photosHint": "Without, the file is smaller and uses less ink",
+    "savedAt": "Saved {time}",
+    "tookTooLong": "The server is taking too long. Please try again later.",
+    "tripBook": "Trip Book",
+    "tripBookHint": "A cover, an overview map, bookings and costs, then a page per day with its map and timeline. Stays on the phone and opens without a connection.",
+    "waiting": "Waiting for the server…",
+    "writingSpace": "Space to write",
+    "writingSpaceHint": "Lines for notes on each day"
   }
 }

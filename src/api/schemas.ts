@@ -722,3 +722,15 @@ export const activityEventSchema = z.object({
 });
 export type ActivityEvent = z.infer<typeof activityEventSchema>;
 
+/** v0.14: a background job (the collection PDF). `download_url` once it succeeded, until it expires. */
+export const jobSchema = z.object({
+  id: str,
+  kind: optStr,
+  /** `queued`, `running`, `succeeded`, `failed` or `cancelled`. */
+  status: str,
+  error: optStr,
+  filename: optStr,
+  download_url: optStr,
+});
+export type Job = z.infer<typeof jobSchema>;
+

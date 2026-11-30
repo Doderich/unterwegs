@@ -9,6 +9,8 @@ import { requestErrorText } from '@/api/errors';
 import { tr } from '@/i18n';
 import { useOfflineMaps } from '@/maps/useOfflineMaps';
 import { collectionReadiness } from '@/offline/readiness';
+import { savedTripBook } from '@/offline/tripBook';
+import { useCredentials } from '@/auth/session';
 import { useMediaOffline } from '@/offline/useCollectionOffline';
 import { missingCollection } from '@/ui/CollectionLoading';
 import { formatUpdatedAt } from '@/ui/format';
@@ -32,6 +34,7 @@ export default function ReadinessScreen() {
   const pending = usePendingCount(collectionId);
   const online = useOnline();
   const rt = useRowTheme();
+  const credentials = useCredentials();
   const [, refresh] = useState(0);
   // Recheck files when returning from a download screen or after the app comes back to this route.
   useFocusEffect(
@@ -43,6 +46,8 @@ export default function ReadinessScreen() {
   );
   if (!query.view) return missingCollection(query, false);
   const readiness = collectionReadiness(query.view.collection);
+  // v0.14: the Trip Book kept on the phone, if one was made.
+  const tripBook = query.view.collection.audience ? savedTripBook(credentials?.serverUrl ?? '', collectionId) : null;
   const busy = query.isFetching || media.running;
   const sync = async () => {
     const result = await saved.refetch();
@@ -123,6 +128,21 @@ export default function ReadinessScreen() {
             onPress={() => router.push({ pathname: '/offline-maps/[collectionId]', params: { collectionId } })}>
             {tr('common.offlineMaps')}
           </ListItem>
+          {query.view.collection.audience ? (
+            <ListItem
+              colors={rt.listColors}
+              leading={<RowIcon name="pdf" />}
+              supportingText={
+                <Sub>
+                  {tripBook
+                    ? tr('tripBook.savedAt', { time: formatUpdatedAt(tripBook.savedAt) })
+                    : tr('tripBook.notSavedYet')}
+                </Sub>
+              }
+              onPress={() => router.push({ pathname: '/trip-book/[collectionId]', params: { collectionId } })}>
+              {tr('collection.itineraryAsPdf')}
+            </ListItem>
+          ) : null}
         </FieldGroup.Section>
         {pending ? (
           <FieldGroup.Section title={tr('utilities.pendingEdits')}>

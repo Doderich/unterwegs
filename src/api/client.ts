@@ -49,6 +49,7 @@ import {
   regionSchema,
   collectionSchema,
   sharingSchema,
+  jobSchema,
   commentSchema,
   commentThreadSchema,
   inboxSchema,
@@ -75,6 +76,11 @@ export type NoteInput = {
   /** v0.14: left out of the published story. */
   is_private?: boolean;
 };
+/**
+ * v0.14 collection PDF: a trip becomes a Trip Book, a folder a Field Guide. `paper` defaults to the account's units,
+ * `journal` (space to write) to on for folders and off for trips.
+ */
+export type PdfOptions = { paper?: 'a4' | 'letter'; photos?: boolean; journal?: boolean };
 /** v0.14: who reads a collection's published story. */
 export type StoryVisibility = 'private' | 'signed_in' | 'unlisted' | 'public';
 /** v0.14: the parts of the plan a story reader may see. */
@@ -976,6 +982,9 @@ export function createClient(
       deleteComment: (commentId: string) => send('DELETE', `/api/comments/${id(commentId)}`),
       /** v0.14: everything in the inbox counts as seen. */
       markInboxSeen: () => send('POST', '/api/comments/inbox/mark-seen', {}),
+      /** v0.14: starts making the collection PDF in the background (202 with the job). */
+      startPdf: (collectionId: string, options: PdfOptions) =>
+        send('POST', `/api/collections/${id(collectionId)}/pdf`, options, jobSchema),
       leaveCollection: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/leave`),
       rateLocation: (locationId: string, rating: number | null) =>
         send('PATCH', `/api/locations/${id(locationId)}`, { rating }, locationSchema),
@@ -1050,6 +1059,8 @@ export function createClient(
           imageSchema,
         ),
     },
+    /** v0.14: a background job, polled until it succeeded or failed. */
+    job: (jobId: string) => get(`/api/jobs/${id(jobId)}`, jobSchema),
     /** v0.14: the plan's comments (members; 404 for others). */
     comments: (collectionId: string) =>
       get(`/api/collections/${id(collectionId)}/comments?thread=plan`, commentThreadSchema),

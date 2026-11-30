@@ -1495,5 +1495,29 @@
     "someone": "Jemand",
     "viewersSeeNoChanges": "Wer nur ansehen darf, sieht die Änderungen nicht.",
     "write": "Schreiben"
+  },
+  "tripBook": {
+    "couldNotMake": "PDF nicht erstellt",
+    "deleteConfirm": "PDF vom Telefon löschen?",
+    "deleteFromPhone": "Vom Telefon löschen",
+    "fieldGuide": "Feldbuch",
+    "fieldGuideHint": "Übersichtskarte, Checkliste und ein Eintrag pro Ort zum Abhaken und Notieren. Bleibt auf dem Telefon und öffnet sich auch ohne Netz.",
+    "makeAgain": "Neu erstellen",
+    "makeAndKeep": "Erstellen und auf dem Telefon behalten",
+    "making": "Wird erstellt…",
+    "needsConnection": "Erstellen braucht eine Verbindung; das gespeicherte öffnet sich auch ohne.",
+    "notSavedYet": "Noch nicht auf dem Telefon",
+    "open": "Öffnen",
+    "options": "Einstellungen",
+    "paper": "Papierformat",
+    "photos": "Mit Fotos",
+    "photosHint": "Ohne wird die Datei kleiner und braucht weniger Tinte",
+    "savedAt": "Gespeichert {time}",
+    "tookTooLong": "Der Server braucht zu lange. Bitte später noch einmal versuchen.",
+    "tripBook": "Reisebuch",
+    "tripBookHint": "Deckblatt, Übersichtskarte, Buchungen und Kosten, dann eine Seite pro Tag mit Karte und Ablauf. Bleibt auf dem Telefon und öffnet sich auch ohne Netz.",
+    "waiting": "Wartet auf den Server…",
+    "writingSpace": "Platz zum Schreiben",
+    "writingSpaceHint": "Linien für Notizen an jedem Tag"
   }
 }

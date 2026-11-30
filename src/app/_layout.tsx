@@ -169,6 +169,7 @@ function RootStack() {
         <Stack.Screen name="categories/index" options={{ title: tr('common.categories') }} />
         <Stack.Screen name="category-edit" options={{ title: tr('common.category'), presentation: 'modal' }} />
         <Stack.Screen name="calendar" options={{ title: tr('common.calendar') }} />
+        <Stack.Screen name="trip-book/[collectionId]" options={{ title: tr('collection.itineraryAsPdf') }} />
         <Stack.Screen name="inbox" options={{ title: tr('discussion.newCommentsTitle') }} />
         <Stack.Screen name="comments/[collectionId]" options={{ title: tr('discussion.comments') }} />
         <Stack.Screen name="changes/[collectionId]" options={{ title: tr('discussion.changes') }} />

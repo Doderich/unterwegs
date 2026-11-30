@@ -9,9 +9,10 @@
  */
 import { readFileSync } from 'fs';
 
-import { createClient, type ApiClient } from '@/api/client';
+import { createClient, normalizePath, type ApiClient } from '@/api/client';
 import { compatIssues } from '@/api/compat';
 import type { Collection } from '@/api/schemas';
+import { waitForJob } from '@/data/jobs';
 import { buildCollectionView } from '@/data/selectors';
 
 import { nodeFetch } from './nodeFetch';
@@ -191,5 +192,19 @@ run('v0.14 features against a real server', () => {
     expect(inbox.comments.some((c) => c.id === comment.id)).toBe(false);
     await client.edit.markInboxSeen();
     expect((await client.inbox()).unread_count).toBe(0);
+  });
+
+  it('makes the Trip Book in the background (#35)', async () => {
+    if (!current) return;
+    const started = await client.edit.startPdf(collectionId, { paper: 'a4', photos: false, journal: true });
+    const done = await waitForJob((id) => client.job(id), started, { intervalMs: 1000, timeoutMs: 120_000 });
+    expect(done.download_url).toBeTruthy();
+    const res = await nodeFetch(server!.replace(/\/+$/, '') + normalizePath(done.download_url!), {
+      headers: { 'X-API-Key': readFileSync(keyFile!, 'utf8').trim() },
+    });
+    expect(res.status).toBe(200);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+    console.log(`trip book: ${done.filename}, ${bytes.length} bytes`);
   });
 });
