@@ -74,6 +74,8 @@ export type Trail = z.infer<typeof trailSchema>;
 
 export const visitSchema = z.object({
   id: str,
+  /** The version an offline edit is based on (`If-Match` on v0.14, `src/api/sync.ts`). */
+  updated_at: optStr,
   start_date: optStr,
   end_date: optStr,
   timezone: optStr,
@@ -120,6 +122,7 @@ export const locationSchema = z.object({
 export const lodgingSchema = z.object({
   id: str,
   name: str,
+  updated_at: optStr,
   type: optStr,
   description: optStr,
   link: optStr,
@@ -142,6 +145,7 @@ export const transportationSchema = z.object({
   id: str,
   type: str,
   name: str,
+  updated_at: optStr,
   description: optStr,
   link: optStr,
   date: optStr,
@@ -243,6 +247,7 @@ export const collectionSummarySchema = z.object({
   status: optStr,
   days_until_start: optNum,
   primary_image: imageSchema.nullish(),
+  updated_at: optStr,
   /** Images of the collection's locations (list endpoint only); fallback cover. */
   location_images: lenientArray(imageSchema, 'location_images').nullish(),
 });

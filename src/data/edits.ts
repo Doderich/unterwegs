@@ -1,3 +1,4 @@
+import { newUuid } from '@/api/sync';
 import type {
   Attachment,
   Checklist,
@@ -168,4 +169,8 @@ export const withOrder = (collection: Collection, updates: OrderUpdate[]): Colle
 };
 
 /** Placeholder ids for optimistic creates; replaced by the server response. */
-export const tempId = () => `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+/**
+ * The id of something made offline until the server has it: a UUID, so a v0.14 server can keep it as the record's
+ * own id (`client_ids_v1`) and later edits need no remapping. Older servers give it a new one.
+ */
+export const tempId = () => newUuid();

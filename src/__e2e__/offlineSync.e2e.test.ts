@@ -9,6 +9,7 @@
 import { readFileSync } from 'fs';
 
 import { createClient, type ApiClient } from '@/api/client';
+import { CLIENT_IDS, newUuid } from '@/api/sync';
 import type { Collection } from '@/api/schemas';
 
 import { createOutbox, type KeyValueStore } from '../data/outbox/queue';
@@ -84,7 +85,9 @@ run('offline edits against the real server', () => {
     const listBefore = before.checklists.find((c) => c.id === checklist.id)!;
     const lodgingBefore = before.lodging.find((l) => l.id === lodging.id)!;
 
-    // Offline: edits only go into the outbox.
+    // Offline: edits only go into the outbox. New objects get UUIDs, which v0.14 keeps (client ids).
+    const tempLoc = newUuid();
+    const tempVisit = newUuid();
     const outbox = createOutbox({
       storage: async () => memoryStore(),
       files: { keep: async (f) => f, settle: async () => undefined },
@@ -115,7 +118,7 @@ run('offline edits against the real server', () => {
       type: 'createObject',
       collectionId,
       objectKind: 'location',
-      tempId: 'temp-loc',
+      tempId: tempLoc,
       input: { name: 'Offline-Tempel', latitude: 35.0, longitude: 135.77 },
     });
     outbox.enqueue({
@@ -123,14 +126,14 @@ run('offline edits against the real server', () => {
       collectionId,
       date: '2027-03-01',
       contentType: 'location',
-      objectId: 'temp-loc',
+      objectId: tempLoc,
     });
     outbox.enqueue({
       type: 'createChild',
       collectionId,
       childKind: 'visit',
-      parentId: 'temp-loc',
-      tempId: 'temp-visit',
+      parentId: tempLoc,
+      tempId: tempVisit,
       input: {
         start_date: '2027-03-01T00:00:00Z',
         end_date: '2027-03-01T00:00:00Z',
@@ -138,7 +141,7 @@ run('offline edits against the real server', () => {
         notes: 'Am Morgen',
       },
     });
-    outbox.enqueue({ type: 'rate', collectionId, locationId: 'temp-loc', rating: 4 });
+    outbox.enqueue({ type: 'rate', collectionId, locationId: tempLoc, rating: 4 });
     outbox.enqueue({ type: 'saveDay', collectionId, date: '2027-03-01', patch: { name: 'Ankunft' }, base: {} });
 
     // Meanwhile on the website: another item ticked, the note rewritten, the check-in moved.
@@ -203,6 +206,11 @@ run('offline edits against the real server', () => {
     expect(summary.location?.visits).toEqual(['2027-03-01 Am Morgen']);
     expect(summary.day1).toBe('Ankunft');
     expect(summary.outboxLeft).toBe(0);
+    if (await client.can(CLIENT_IDS)) {
+      // v0.14: the objects made offline kept their ids, the note conflict came from the server's 412.
+      expect(location?.id).toBe(tempLoc);
+      expect(location?.visits[0]?.id).toBe(tempVisit);
+    }
   });
 
   it('replays plan, settings, trail and delete edits', async () => {

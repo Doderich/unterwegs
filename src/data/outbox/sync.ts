@@ -29,6 +29,8 @@ export async function syncOutbox(
       return created ? replaceId(next, created.tempId, created.id) : next;
     }),
   );
-  await Promise.all([...report.collections].map((id) => cache.invalidateQueries({ queryKey: queryKeys.collection(id) })));
+  await Promise.all(
+    [...report.collections].map((id) => cache.invalidateQueries({ queryKey: queryKeys.collection(id) })),
+  );
   return report;
 }

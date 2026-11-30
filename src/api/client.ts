@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { lenientArray, reportSchemaError } from './compat';
 import { apiGeneration, recheckServerInfo, serverInfo } from './generation';
 import { keyedFetch } from './http';
+import { CLIENT_IDS, CONDITIONAL_WRITES, isUuid } from './sync';
 import { nativeUpload, type MultipartUpload } from './upload';
 import { tr } from '@/i18n';
 import { dayKey, keyDate, keyIndex, type DayKey } from '@/data/dayKey';
@@ -219,6 +220,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * v0.14 refused a write sent with `If-Match`: the record changed since that version. `current` is the record as the
+ * server has it now (`412 precondition_failed`).
+ */
+export class PreconditionFailedError extends ApiError {
+  constructor(
+    path: string,
+    readonly current: Record<string, unknown> | null,
+  ) {
+    super(`HTTP 412 (${path})`, 412, path);
+    this.name = 'PreconditionFailedError';
+  }
+}
+
+/**
+ * Options for writes on v0.14 (`src/api/sync.ts`): `ifMatch`, the tag of the version the change is based on (ignored
+ * by servers without conditional writes); `id`, a client-chosen UUID for a new record (only sent where the server
+ * takes it).
+ */
+export type WriteOptions = { ifMatch?: string | null; id?: string };
+
 export class SchemaError extends Error {
   constructor(
     readonly path: string,
@@ -394,23 +416,38 @@ export function createClient(
     path: string,
     body: unknown,
     schema: T,
+    headers?: Record<string, string>,
   ): Promise<z.output<T>>;
-  function send(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<null>;
+  function send(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+    schema?: undefined,
+    headers?: Record<string, string>,
+  ): Promise<null>;
   async function send<T extends z.ZodType>(
     method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     schema?: T,
+    headers?: Record<string, string>,
   ): Promise<z.output<T> | null> {
     const p = normalizePath(path);
     const res = await fetchImpl(base + p, {
       method,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeaders(apiKey) },
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers, ...authHeaders(apiKey) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
     if (isAuthFailure(res.status, data, { forbiddenIsAuth: false })) throw new AuthError();
     if (res.status === 404) recheckServerInfo(base);
+    if (res.status === 412) {
+      const current = data && typeof data === 'object' ? (data as { current?: unknown }).current : null;
+      throw new PreconditionFailedError(
+        p,
+        current && typeof current === 'object' ? (current as Record<string, unknown>) : null,
+      );
+    }
     if (!res.ok) throw new ApiError(serverMessage(data) ?? `HTTP ${res.status} (${p})`, res.status, p);
     if (!schema) return null;
     const parsed = schema.safeParse(data);
@@ -461,6 +498,14 @@ export function createClient(
 
   /** v0.14.0 and later (`current`) or older (`legacy`); see `generation.ts`. */
   const isCurrent = async () => (await apiGeneration(base, fetchImpl)) === 'current';
+  /** Whether the server reports `capability` in `/api/server-info` (v0.14+). */
+  const can = async (capability: string) => (await serverInfo(base, fetchImpl)).capabilities.includes(capability);
+  /** `If-Match` when asked for and the server compares it. */
+  const conditional = async (o?: WriteOptions) =>
+    o?.ifMatch && (await can(CONDITIONAL_WRITES)) ? { 'If-Match': o.ifMatch } : undefined;
+  /** The body with the client-chosen `id` when asked for and the server takes it. */
+  const withId = async <B extends object>(body: B, o?: WriteOptions): Promise<B> =>
+    o?.id && isUuid(o.id) && (await can(CLIENT_IDS)) ? { ...body, id: o.id } : body;
   /** The same endpoint on a legacy and on a current server. */
   const route = async (legacy: string, current: string) => ((await isCurrent()) ? current : legacy);
 
@@ -491,6 +536,8 @@ export function createClient(
     baseUrl: base,
     /** Version and capabilities when the server reports them (v0.14.0+). */
     serverInfo: () => serverInfo(base, fetchImpl),
+    /** Whether the server reports this capability (`sync.ts`); false on v0.13. */
+    can,
     /**
      * Paths of server-made files (`serverFile` downloads them with the key): the day plan as PDF, the collection as
      * ZIP and the calendar as `.ics`.
@@ -576,16 +623,17 @@ export function createClient(
        */
       restoreBackup: (file: UploadFile) =>
         upload('/api/backup/import', { confirm: 'yes' }, 'file', file, backupRestoreSchema),
-      createNote: (n: NoteInput & { collection: string }) => send('POST', '/api/notes', n, noteSchema),
+      createNote: async (n: NoteInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/notes', await withId(n, o), noteSchema),
       /** Keep the collection explicit: the server treats omission as removal for collaborators. */
-      updateNote: (noteId: string, n: Partial<NoteInput> & { collection: string }) =>
-        send('PATCH', `/api/notes/${id(noteId)}`, n, noteSchema),
+      updateNote: async (noteId: string, n: Partial<NoteInput> & { collection: string }, o?: WriteOptions) =>
+        send('PATCH', `/api/notes/${id(noteId)}`, n, noteSchema, await conditional(o)),
       deleteNote: (noteId: string) => send('DELETE', `/api/notes/${id(noteId)}`),
-      createChecklist: (c: ChecklistInput & { collection: string }) =>
-        send('POST', '/api/checklists', c, checklistSchema),
+      createChecklist: async (c: ChecklistInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/checklists', await withId(c, o), checklistSchema),
       /** The server replaces the whole item list (and re-creates the items): always send all of them. */
-      updateChecklist: (checklistId: string, c: ChecklistInput & { collection: string }) =>
-        send('PATCH', `/api/checklists/${id(checklistId)}`, c, checklistSchema),
+      updateChecklist: async (checklistId: string, c: ChecklistInput & { collection: string }, o?: WriteOptions) =>
+        send('PATCH', `/api/checklists/${id(checklistId)}`, c, checklistSchema, await conditional(o)),
       deleteChecklist: (checklistId: string) => send('DELETE', `/api/checklists/${id(checklistId)}`),
       /**
        * Name and description for a date of the day plan. Legacy servers keep them in an optional record per date;
@@ -673,19 +721,22 @@ export function createClient(
             `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}`,
           ),
         ),
-      addVisit: (v: { location: string; start_date: string; end_date: string; timezone: string; notes?: string }) =>
-        send('POST', '/api/visits', v, visitSchema),
+      addVisit: async (
+        v: { location: string; start_date: string; end_date: string; timezone: string; notes?: string },
+        o?: WriteOptions,
+      ) => send('POST', '/api/visits', await withId(v, o), visitSchema),
       /** Partial. All-day = start and end at midnight UTC (server rule). */
-      updateVisit: (visitId: string, v: Partial<VisitInput>) =>
-        send('PATCH', `/api/visits/${id(visitId)}`, v, visitSchema),
+      updateVisit: async (visitId: string, v: Partial<VisitInput>, o?: WriteOptions) =>
+        send('PATCH', `/api/visits/${id(visitId)}`, v, visitSchema, await conditional(o)),
       deleteVisit: (visitId: string) => send('DELETE', `/api/visits/${id(visitId)}`),
-      createLocation: (l: LocationInput & { collection?: string }) => {
+      createLocation: async (l: LocationInput & { collection?: string }, o?: WriteOptions) => {
         const { collection, ...rest } = l;
-        return send('POST', '/api/locations', { ...rest, collections: collection ? [collection] : [] }, locationSchema);
+        const body = await withId({ ...rest, collections: collection ? [collection] : [] }, o);
+        return send('POST', '/api/locations', body, locationSchema);
       },
       /** Partial. Never send `visits` here: the server would replace all of them. */
-      updateLocation: (locationId: string, l: Partial<LocationInput>) =>
-        send('PATCH', `/api/locations/${id(locationId)}`, l, locationSchema),
+      updateLocation: async (locationId: string, l: Partial<LocationInput>, o?: WriteOptions) =>
+        send('PATCH', `/api/locations/${id(locationId)}`, l, locationSchema, await conditional(o)),
       createTrail: (locationId: string, t: TrailInput) =>
         send('POST', '/api/trails', { ...t, location: locationId }, trailSchema),
       updateTrail: (trailId: string, t: Partial<TrailInput>) =>
@@ -731,16 +782,25 @@ export function createClient(
         send('POST', `/api/locations/${id(locationId)}/duplicate`, { collection_id: collectionId }, locationSchema),
       /** Also removes its itinerary items, visits, images and attachments. */
       deleteLocation: (locationId: string) => send('DELETE', `/api/locations/${id(locationId)}`),
-      createLodging: async (l: LodgingInput & { collection: string }) =>
-        send('POST', await route('/api/lodging', '/api/lodgings'), l, lodgingSchema),
-      updateLodging: async (lodgingId: string, l: Partial<LodgingInput> & { collection: string }) =>
-        send('PATCH', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`), l, lodgingSchema),
+      createLodging: async (l: LodgingInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', await route('/api/lodging', '/api/lodgings'), await withId(l, o), lodgingSchema),
+      updateLodging: async (lodgingId: string, l: Partial<LodgingInput> & { collection: string }, o?: WriteOptions) =>
+        send(
+          'PATCH',
+          await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`),
+          l,
+          lodgingSchema,
+          await conditional(o),
+        ),
       deleteLodging: async (lodgingId: string) =>
         send('DELETE', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`)),
-      createTransportation: (t: TransportationInput & { collection: string }) =>
-        send('POST', '/api/transportations', t, transportationSchema),
-      updateTransportation: (transportationId: string, t: Partial<TransportationInput> & { collection: string }) =>
-        send('PATCH', `/api/transportations/${id(transportationId)}`, t, transportationSchema),
+      createTransportation: async (t: TransportationInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/transportations', await withId(t, o), transportationSchema),
+      updateTransportation: async (
+        transportationId: string,
+        t: Partial<TransportationInput> & { collection: string },
+        o?: WriteOptions,
+      ) => send('PATCH', `/api/transportations/${id(transportationId)}`, t, transportationSchema, await conditional(o)),
       deleteTransportation: (transportationId: string) =>
         send('DELETE', `/api/transportations/${id(transportationId)}`),
       createCollection: (c: CollectionInput) => send('POST', '/api/collections', c, collectionSummarySchema),
@@ -748,10 +808,11 @@ export function createClient(
        * Owner only. Shrinking the dates deletes itinerary items and itinerary days outside the new range.
        * `is_public` cascades to the collection's items; `is_archived` moves it to `/api/collections/archived`.
        */
-      updateCollection: (
+      updateCollection: async (
         collectionId: string,
         c: Partial<CollectionInput> & { is_archived?: boolean; is_public?: boolean; primary_image_id?: string | null },
-      ) => send('PATCH', `/api/collections/${id(collectionId)}`, c, collectionSummarySchema),
+        o?: WriteOptions,
+      ) => send('PATCH', `/api/collections/${id(collectionId)}`, c, collectionSummarySchema, await conditional(o)),
       deleteCollection: (collectionId: string) => send('DELETE', `/api/collections/${id(collectionId)}`),
       /**
        * A collection from a ZIP made by "Exportieren (ZIP)" (here or on the website), with its locations, lodging,
