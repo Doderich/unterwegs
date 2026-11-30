@@ -354,6 +354,21 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
                 {tr('collection.duplicateTrip')}
               </Stack.Toolbar.MenuAction>
             ) : null}
+            {/* v0.14: the plan's comments, and for owner and editors who changed what. */}
+            {view.collection.audience ? (
+              <Stack.Toolbar.MenuAction
+                icon={toolbarIcon('notes') as never}
+                onPress={() => router.push({ pathname: '/comments/[collectionId]', params: { collectionId } })}>
+                {tr('discussion.comments')}
+              </Stack.Toolbar.MenuAction>
+            ) : null}
+            {view.collection.audience && canEditCollection(view.collection) ? (
+              <Stack.Toolbar.MenuAction
+                icon={toolbarIcon('refresh') as never}
+                onPress={() => router.push({ pathname: '/changes/[collectionId]', params: { collectionId } })}>
+                {tr('discussion.changes')}
+              </Stack.Toolbar.MenuAction>
+            ) : null}
             {owner ? (
               <Stack.Toolbar.MenuAction
                 icon={toolbarIcon('group') as never}

@@ -49,6 +49,10 @@ import {
   regionSchema,
   collectionSchema,
   sharingSchema,
+  commentSchema,
+  commentThreadSchema,
+  inboxSchema,
+  activityEventSchema,
   userSchema,
   visitSchema,
   visitedRegionSchema,
@@ -957,6 +961,21 @@ export function createClient(
       /** v0.14: the link stops working at once and stays listed as revoked. */
       revokeGuestLink: (collectionId: string, linkId: string) =>
         send('DELETE', `/api/collections/${id(collectionId)}/guest-links/${id(linkId)}`),
+      /**
+       * v0.14: a comment on the plan (members), optionally about a day or an itinerary item, or a reply (one level
+       * deep). `@username` mentions a member, who gets an email.
+       */
+      postComment: (
+        collectionId: string,
+        c: { body: string; parent?: string | null; day?: string | null; placement?: string | null },
+      ) => send('POST', `/api/collections/${id(collectionId)}/comments`, { thread: 'plan', ...c }, commentSchema),
+      /** v0.14: only its author edits a comment. */
+      updateComment: (commentId: string, body: string) =>
+        send('PATCH', `/api/comments/${id(commentId)}`, { body }, commentSchema),
+      /** v0.14: its author, the owner and editors delete a comment (with its replies). */
+      deleteComment: (commentId: string) => send('DELETE', `/api/comments/${id(commentId)}`),
+      /** v0.14: everything in the inbox counts as seen. */
+      markInboxSeen: () => send('POST', '/api/comments/inbox/mark-seen', {}),
       leaveCollection: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/leave`),
       rateLocation: (locationId: string, rating: number | null) =>
         send('PATCH', `/api/locations/${id(locationId)}`, { rating }, locationSchema),
@@ -1031,6 +1050,14 @@ export function createClient(
           imageSchema,
         ),
     },
+    /** v0.14: the plan's comments (members; 404 for others). */
+    comments: (collectionId: string) =>
+      get(`/api/collections/${id(collectionId)}/comments?thread=plan`, commentThreadSchema),
+    /** v0.14: new comments in the user's collections, with the unread count. */
+    inbox: () => get('/api/comments/inbox?limit=50', inboxSchema),
+    /** v0.14: what changed in a collection (owner and editors; 403 for viewers). */
+    activity: (collectionId: string) =>
+      get(`/api/collections/${id(collectionId)}/activity?limit=100`, z.array(activityEventSchema)),
     /** v0.14, owner only: guest links, visibility and story settings. */
     sharing: (collectionId: string) => get(`/api/collections/${id(collectionId)}/sharing`, sharingSchema),
     /** Categories with their usage count (the categories screen). */

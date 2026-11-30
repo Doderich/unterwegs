@@ -654,3 +654,71 @@ export const sharingSchema = z.object({
 });
 export type Sharing = z.infer<typeof sharingSchema>;
 
+/** v0.14: who wrote a comment or did something in the activity feed. */
+const personSchema = z.object({
+  name: optStr,
+  username: optStr,
+  uuid: optStr,
+  /** Written through a guest link, without an account. */
+  is_guest: z.boolean().nullish(),
+});
+
+/** v0.14: a comment on a collection's plan (members) or story (readers). Plain text with `@username` mentions. */
+export const commentSchema = z.object({
+  id: str,
+  parent: optStr,
+  /** The trip day and itinerary item it is about (plan comments). */
+  day: optStr,
+  day_index: optNum,
+  placement: optStr,
+  body: str,
+  created_at: str,
+  edited_at: optStr,
+  author: personSchema.nullish(),
+  can_edit: z.boolean().nullish(),
+  can_delete: z.boolean().nullish(),
+});
+export type Comment = z.infer<typeof commentSchema> & { replies?: Comment[] };
+
+/** `GET /api/collections/{id}/comments?thread=plan`: top-level comments oldest first, each with its replies. */
+export const commentThreadSchema = z.object({
+  can_post: z.boolean().nullish(),
+  comment_access: optStr,
+  comments: lenientArray(
+    commentSchema.extend({ replies: lenientArray(commentSchema, 'replies').default([]) }),
+    'comments',
+  ).default([]),
+});
+export type CommentThread = z.infer<typeof commentThreadSchema>;
+
+/** `GET /api/comments/inbox`: new comments in the user's collections, newest first. */
+export const inboxSchema = z.object({
+  unread_count: z.number().default(0),
+  comments: lenientArray(
+    z.object({
+      id: str,
+      collection: z.object({ id: str, name: optStr }),
+      thread: optStr,
+      day_index: optNum,
+      author_name: optStr,
+      excerpt: optStr,
+      created_at: str,
+      mentions_me: z.boolean().nullish(),
+      unread: z.boolean().nullish(),
+    }),
+    'inbox',
+  ).default([]),
+});
+export type Inbox = z.infer<typeof inboxSchema>;
+
+/** `GET /api/collections/{id}/activity`: what changed and who did it, newest first (owner and editors). */
+export const activityEventSchema = z.object({
+  id: str,
+  /** `day_moved`, `item_moved`, `anchor_changed`, `comment_added`, `member_added`, `member_removed`. */
+  verb: str,
+  actor_name: optStr,
+  data: z.record(z.string(), z.unknown()).nullish().catch(null),
+  created_at: str,
+});
+export type ActivityEvent = z.infer<typeof activityEventSchema>;
+

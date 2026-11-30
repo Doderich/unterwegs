@@ -168,4 +168,28 @@ run('v0.14 features against a real server', () => {
     const user = await client.getUser();
     expect(['private', 'signed_in', 'public']).toContain(user.profile_visibility);
   });
+
+  it('comments on the plan and lists what changed (#34)', async () => {
+    if (!current) return;
+    const day = (await read()).itinerary_days[0];
+    const comment = await client.edit.postComment(collectionId, { body: 'Früh los?', day: day.id });
+    const reply = await client.edit.postComment(collectionId, { body: 'Ja', parent: comment.id });
+    let thread = await client.comments(collectionId);
+    expect(thread.can_post).toBe(true);
+    const top = thread.comments.find((c) => c.id === comment.id)!;
+    expect(top).toMatchObject({ day: day.id, can_edit: true });
+    expect(top.replies.map((r) => r.id)).toEqual([reply.id]);
+    await client.edit.updateComment(reply.id, 'Ja, um 7');
+    await client.edit.deleteComment(comment.id);
+    thread = await client.comments(collectionId);
+    expect(thread.comments.find((c) => c.id === comment.id)).toBeUndefined();
+
+    const feed = await client.activity(collectionId);
+    expect(feed.some((e) => e.verb === 'comment_added')).toBe(true);
+    // Own comments never reach the own inbox.
+    const inbox = await client.inbox();
+    expect(inbox.comments.some((c) => c.id === comment.id)).toBe(false);
+    await client.edit.markInboxSeen();
+    expect((await client.inbox()).unread_count).toBe(0);
+  });
 });

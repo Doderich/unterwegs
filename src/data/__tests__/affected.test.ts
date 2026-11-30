@@ -18,5 +18,7 @@ it('combines what several touches affect', () => {
     ['collections-archived'],
     ['collection', 'c1'],
     ['sharing', 'c1'],
+    ['comments', 'c1'],
+    ['activity', 'c1'],
   ]);
 });

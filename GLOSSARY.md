@@ -43,6 +43,12 @@ _Avoid_: Public collection (on v0.14)
 **Guest link**:
 A v0.14 link that opens a collection without an account, as editor or viewer, until it expires or the owner revokes it. Only works when the server allows public access.
 
+**Comment**:
+A v0.14 message on a collection's plan, from its members, optionally about one day; replies are one level deep. The travel story has its own comments from readers, which the app doesn't show.
+
+**Activity feed**:
+What changed in a v0.14 collection and who did it (days moved, entries moved, dates changed, comments, people joining or leaving). Owner and editors see it. German UI: Änderungen.
+
 **Archived collection**:
 A finished collection the owner has moved out of the main list; it can still be opened and restored.
 

@@ -58,10 +58,7 @@ export function useCollectionsActions() {
         run(() => client.edit.updateCollection(collectionId, { story_groups: groups }), collectionId),
       /** v0.14: a link for people without an account; resolves to the sharing settings with it. */
       createGuestLink: (collectionId: string, role: CollaboratorRole, label: string, expiresAt: string | null) =>
-        run(
-          () => client.edit.createGuestLink(collectionId, { role, label, expires_at: expiresAt }),
-          collectionId,
-        ),
+        run(() => client.edit.createGuestLink(collectionId, { role, label, expires_at: expiresAt }), collectionId),
       revokeGuestLink: (collectionId: string, linkId: string) =>
         run(() => ok(client.edit.revokeGuestLink(collectionId, linkId)), collectionId),
       deleteCollection: (collectionId: string) => run(() => ok(client.edit.deleteCollection(collectionId))),

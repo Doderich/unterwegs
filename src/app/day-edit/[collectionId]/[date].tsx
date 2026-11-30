@@ -96,6 +96,18 @@ export default function DayEditScreen() {
             </FieldGroup.SectionFooter>
           </FieldGroup.Section>
 
+          {view.collection.audience && day.id ? (
+            <FieldGroup.Section>
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="notes" />}
+                onPress={() =>
+                  router.push({ pathname: '/comments/[collectionId]', params: { collectionId, day: day.id! } })
+                }>
+                {tr('discussion.commentsOnDay')}
+              </ListItem>
+            </FieldGroup.Section>
+          ) : null}
           {manage.length > 0 ? (
             <FieldGroup.Section>
               <ListItem
