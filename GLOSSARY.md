@@ -20,7 +20,7 @@ _Avoid_: Trip, Reise
 Whether a collection is upcoming, current or past, judged by its start and end date.
 
 **Owner**:
-The user who created a collection. Only the owner changes the collection itself: its sharing, whether it is public or archived.
+The user who created a collection. Only the owner changes the collection itself: its sharing, whether it is public or archived. A location has an owner too: whoever created it, or the collection's owner when a collaborator adds it to their collection. On v0.14 only that owner changes the location's name, description, category, address and visibility.
 
 **Collaborator**:
 Another AdventureLog user a collection is shared with; collaborators can change the collection's items and can leave the collection. Since AdventureLog v0.14 each collaborator has a **Role**.

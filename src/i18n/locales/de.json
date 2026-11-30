@@ -681,7 +681,8 @@
     "tagsSeparatedByCommas": "Schlagworte, durch Komma getrennt",
     "wikipediaHasNoArticleOn": "Wikipedia hat keinen Artikel zu „{name}“.",
     "wikipediaNotReachable": "Wikipedia nicht erreichbar",
-    "withPhotosWithoutVisitsAttachments": "Mit Fotos, ohne Besuche und Anhänge"
+    "withPhotosWithoutVisitsAttachments": "Mit Fotos, ohne Besuche und Anhänge",
+    "onlyOwnerChangesDetails": "Name, Beschreibung, Kategorie, Adresse und Sichtbarkeit dieses Orts kann nur sein Besitzer ändern."
   },
   "lodgingEdit": {
     "checkinFrom": "Check-in ab",

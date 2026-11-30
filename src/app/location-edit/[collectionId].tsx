@@ -5,7 +5,8 @@ import { Alert } from 'react-native';
 
 import type { CategoryInput, LocationInput } from '@/api/client';
 import { categoryChoices, categoryDraft, categoryLabel } from '@/data/categories';
-import { findItem, useCategories, useCollectionView } from '@/data/queries';
+import { findItem, useCategories, useCollectionView, useUser } from '@/data/queries';
+import { currentUserUuid, isOwner, ownsLocation } from '@/data/selectors';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { confirmDeleteFromEditor, leaveAfterSave } from '@/ui/editorExit';
 import { useDuplicateGuard } from '@/ui/duplicateGuard';
@@ -46,6 +47,7 @@ export default function LocationEditScreen() {
   const prompt = useTextPrompt(rt);
   const places = usePlaceSearch(rt);
   const location = view ? findItem(view.collection, 'location', itemId) : undefined;
+  const account = useUser();
 
   // Reset uncontrolled inputs only when a picked place supplies new text, never while typing.
   const [placeRevision, setPlaceRevision] = useState(0);
@@ -201,6 +203,12 @@ export default function LocationEditScreen() {
     });
 
   const onDay = day ? view.days.find((d) => d.key === day) : undefined;
+  // v0.14: only the place's owner changes its own details; the server drops them for anyone else.
+  const ownerOnly = view.collection.audience != null;
+  const me = currentUserUuid(view.collection, account.data?.uuid);
+  const locked = !!location && !ownsLocation(location, me, ownerOnly);
+  // A new place belongs to the collection's owner; its "public" needs a second write only that owner may make.
+  const showPublic = location ? !locked : !ownerOnly || isOwner(view.collection);
 
   return (
     <>
@@ -217,27 +225,36 @@ export default function LocationEditScreen() {
       <FormHost keyboardBar={markdown.keyboardBar}>
         <FieldGroup>
           <FieldGroup.Section title={tr('common.place')}>
-            <ListItem
-              colors={rt.listColors}
-              leading={<RowIcon name="search" />}
-              onPress={() => places.start(tr('common.searchPlace'), apply)}>
-              {location ? tr('locationEdit.searchAgain') : tr('locationEdit.searchOrUseCurrentLocation')}
-            </ListItem>
-            <TextInput
-              testID="location-name"
-              key={`name-${placeRevision}`}
-              defaultValue={name}
-              onChangeText={setName}
-              placeholder={tr('common.name')}
-            />
-            <TextInput
-              testID="location-address"
-              key={`addr-${placeRevision}`}
-              defaultValue={address}
-              onChangeText={setAddress}
-              placeholder={tr('common.address')}
-              multiline
-            />
+            {locked ? (
+              <>
+                {infoRow(rt, { icon: 'pin', label: tr('common.name'), value: name })}
+                {address ? infoRow(rt, { icon: 'map', label: tr('common.address'), value: address }) : null}
+              </>
+            ) : (
+              <>
+                <ListItem
+                  colors={rt.listColors}
+                  leading={<RowIcon name="search" />}
+                  onPress={() => places.start(tr('common.searchPlace'), apply)}>
+                  {location ? tr('locationEdit.searchAgain') : tr('locationEdit.searchOrUseCurrentLocation')}
+                </ListItem>
+                <TextInput
+                  testID="location-name"
+                  key={`name-${placeRevision}`}
+                  defaultValue={name}
+                  onChangeText={setName}
+                  placeholder={tr('common.name')}
+                />
+                <TextInput
+                  testID="location-address"
+                  key={`addr-${placeRevision}`}
+                  defaultValue={address}
+                  onChangeText={setAddress}
+                  placeholder={tr('common.address')}
+                  multiline
+                />
+              </>
+            )}
             {coords.latitude != null && coords.longitude != null
               ? infoRow(rt, {
                   icon: 'pin',
@@ -245,6 +262,13 @@ export default function LocationEditScreen() {
                   value: `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
                 })
               : null}
+            {locked ? (
+              <FieldGroup.SectionFooter>
+                <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
+                  {tr('locationEdit.onlyOwnerChangesDetails')}
+                </Text>
+              </FieldGroup.SectionFooter>
+            ) : null}
             {onDay ? (
               <FieldGroup.SectionFooter>
                 <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
@@ -257,7 +281,15 @@ export default function LocationEditScreen() {
           </FieldGroup.Section>
 
           <FieldGroup.Section title={tr('common.details')}>
-            {categorySelect.row}
+            {locked
+              ? location?.category
+                ? infoRow(rt, {
+                    icon: 'category',
+                    label: tr('common.category'),
+                    value: categoryLabel(location.category),
+                  })
+                : null
+              : categorySelect.row}
             <TextInput
               defaultValue={link}
               onChangeText={setLink}
@@ -266,17 +298,19 @@ export default function LocationEditScreen() {
               autoCapitalize="none"
               autoCorrect={false}
             />
-            {markdown.row}
-            {edits.can('importImage') && name.trim() ? (
+            {locked ? null : markdown.row}
+            {!locked && edits.can('importImage') && name.trim() ? (
               <ListItem colors={rt.listColors} leading={<RowIcon name="world" />} onPress={() => void fromWikipedia()}>
                 {fetchingWiki ? tr('common.loading') : tr('locationEdit.descriptionFromWikipedia')}
               </ListItem>
             ) : null}
           </FieldGroup.Section>
 
-          <FieldGroup.Section title={tr('common.visibility')}>
-            {publicRow(rt, isPublic, setIsPublic)}
-          </FieldGroup.Section>
+          {showPublic ? (
+            <FieldGroup.Section title={tr('common.visibility')}>
+              {publicRow(rt, isPublic, setIsPublic)}
+            </FieldGroup.Section>
+          ) : null}
 
           <FieldGroup.Section title={tr('locationEdit.tagsPrice')}>
             <TextInput

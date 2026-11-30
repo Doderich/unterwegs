@@ -279,3 +279,45 @@ describe('roles (v0.14)', () => {
     expect(canEditCollection(collection)).toBe(isMember(collection));
   });
 });
+
+describe('place owner (v0.14)', () => {
+  const { currentUserUuid, ownsLocation } = jest.requireActual('../selectors') as typeof import('../selectors');
+  const OWNER = '00000000-0000-4000-8000-000000000100';
+  const OTHER = '00000000-0000-4000-8000-000000000200';
+
+  it('reads the owner from a profile or a bare uuid', () => {
+    expect(collection.locations[0].user).toBe(OWNER);
+    const nested = collectionSchema.parse({ ...sample, locations: [{ ...sample.locations[0], user: OTHER }] });
+    expect(nested.locations[0].user).toBe(OTHER);
+    const missing = collectionSchema.parse({ ...sample, locations: [{ ...sample.locations[0], user: undefined }] });
+    expect(missing.locations[0].user).toBeNull();
+  });
+
+  it('lets only the owner change a place on v0.14', () => {
+    expect(ownsLocation({ user: OWNER }, OWNER, true)).toBe(true);
+    expect(ownsLocation({ user: OWNER }, OTHER, true)).toBe(false);
+  });
+
+  it('keeps editing open on older servers and when the owner or the user is unknown', () => {
+    expect(ownsLocation({ user: OWNER }, OTHER, false)).toBe(true);
+    expect(ownsLocation({ user: null }, OTHER, true)).toBe(true);
+    expect(ownsLocation({ user: OWNER }, null, true)).toBe(true);
+  });
+
+  it('finds the signed-in user from the account, the collaborators or the owner', () => {
+    expect(currentUserUuid(collection, OTHER)).toBe(OTHER);
+    const asCollaborator = {
+      ...collection,
+      collaborators: [{ uuid: OTHER, username: 'bea', is_current_user: true }],
+    };
+    expect(currentUserUuid(asCollaborator)).toBe(OTHER);
+    const asOwner = {
+      ...collection,
+      collaborators: [],
+      user: OWNER,
+      audience: { role: 'owner', is_owner: true, can_edit: true, is_member: true, is_guest: false },
+    };
+    expect(currentUserUuid(asOwner)).toBe(OWNER);
+    expect(currentUserUuid({ ...asOwner, audience: { ...asOwner.audience, is_owner: false } })).toBeNull();
+  });
+});

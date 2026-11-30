@@ -662,7 +662,8 @@
     "tagsSeparatedByCommas": "タグ(カンマ区切り)",
     "wikipediaHasNoArticleOn": "Wikipedia に「{name}」の記事はありません。",
     "wikipediaNotReachable": "Wikipedia に接続できません",
-    "withPhotosWithoutVisitsAttachments": "写真あり、訪問と添付ファイルなし"
+    "withPhotosWithoutVisitsAttachments": "写真あり、訪問と添付ファイルなし",
+    "onlyOwnerChangesDetails": "この場所の名前、説明、カテゴリ、住所、公開設定を変更できるのは所有者だけです。"
   },
   "lodgingEdit": {
     "checkinFrom": "チェックイン開始",

@@ -8,7 +8,8 @@ import type { Location } from '@/api/schemas';
 import { useClient } from '@/auth/session';
 import { categoryChoices, categoryDraft, categoryLabel } from '@/data/categories';
 import { fetchLinkPreview, placeFieldsFromPreview } from '@/data/linkPreview';
-import { useCategories, useCollections, useUser } from '@/data/queries';
+import { useCategories, useCollections, useCurrentApi, useUser } from '@/data/queries';
+import { ownsLocation } from '@/data/selectors';
 import { useLocationAction } from '@/data/useLocation';
 import { importWebImage } from '@/data/webImageImport';
 import { getLanguage, tr } from '@/i18n';
@@ -21,7 +22,7 @@ import { shrinkImageFile } from '@/ui/media';
 import { useCurrencySelect } from '@/ui/objectForm';
 import { fieldsFromPick } from '@/ui/pickedPlace';
 import { usePlaceSearch } from '@/ui/PlaceSearch';
-import { RowIcon, useRowTheme } from '@/ui/rows';
+import { infoRow, RowIcon, useRowTheme } from '@/ui/rows';
 import { useSelect } from '@/ui/Select';
 import { useTextPrompt } from '@/ui/TextPrompt';
 import { Text } from '@/ui/Text';
@@ -35,6 +36,9 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
   const action = useLocationAction(location?.id);
   const categories = useCategories();
   const user = useUser();
+  // v0.14: only the place's owner changes its own details; the server drops them for anyone else.
+  const ownerOnly = useCurrentApi();
+  const locked = !!location && !ownsLocation(location, user.data?.uuid, ownerOnly);
   const rt = useRowTheme();
   const places = usePlaceSearch(rt);
   const prompt = useTextPrompt(rt);
@@ -238,63 +242,84 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
       </Stack.Toolbar>
       <FormHost keyboardBar={markdown.keyboardBar}>
         <FieldGroup>
-          <FieldGroup.Section>
-            <ListItem
-              colors={rt.listColors}
-              leading={<RowIcon name="search" />}
-              onPress={() =>
-                places.start(tr('common.searchPlace'), (picked) => {
-                  const fields = fieldsFromPick(picked, null);
-                  setName(fields.name);
-                  setAddress(fields.address ?? '');
-                  setLatitude(String(fields.latitude));
-                  setLongitude(String(fields.longitude));
-                  setRevision((n) => n + 1);
-                })
-              }>
-              {tr('common.searchPlace')}
-            </ListItem>
-            <TextInput
-              key={`name-${revision}`}
-              defaultValue={name}
-              onChangeText={setName}
-              placeholder={tr('places.name')}
-            />
-            <TextInput
-              key={`address-${revision}`}
-              defaultValue={address}
-              onChangeText={setAddress}
-              placeholder={tr('common.address')}
-            />
-          </FieldGroup.Section>
-          <FieldGroup.Section title={tr('places.coordinates')}>
-            <TextInput
-              key={`lat-${revision}`}
-              defaultValue={latitude}
-              onChangeText={setLatitude}
-              placeholder={tr('places.latitude')}
-              keyboardType="numbers-and-punctuation"
-            />
-            <TextInput
-              key={`lon-${revision}`}
-              defaultValue={longitude}
-              onChangeText={setLongitude}
-              placeholder={tr('places.longitude')}
-              keyboardType="numbers-and-punctuation"
-            />
-            {coordinateError ? (
-              <Text textStyle={{ color: rt.colors.danger }}>{tr('places.invalidCoordinates')}</Text>
-            ) : null}
-          </FieldGroup.Section>
-          <FieldGroup.Section>{categorySelect.row}</FieldGroup.Section>
-          <FieldGroup.Section title={tr('common.description')}>
-            {markdown.row}
-            <ListItem
-              colors={rt.listColors}
-              leading={<RowIcon name="world" />}
-              onPress={name.trim() && action.online && !fetchingWiki ? () => void fromWikipedia() : undefined}>
-              {fetchingWiki ? tr('common.loading') : tr('locationEdit.descriptionFromWikipedia')}
-            </ListItem>
+          {locked ? (
+            <FieldGroup.Section>
+              {infoRow(rt, { icon: 'pin', label: tr('places.name'), value: name })}
+              {address ? infoRow(rt, { icon: 'map', label: tr('common.address'), value: address }) : null}
+              {location?.category
+                ? infoRow(rt, {
+                    icon: 'category',
+                    label: tr('common.category'),
+                    value: categoryLabel(location.category),
+                  })
+                : null}
+              <FieldGroup.SectionFooter>
+                <Text textStyle={{ color: rt.colors.secondary }}>{tr('locationEdit.onlyOwnerChangesDetails')}</Text>
+              </FieldGroup.SectionFooter>
+            </FieldGroup.Section>
+          ) : (
+            <>
+              <FieldGroup.Section>
+                <ListItem
+                  colors={rt.listColors}
+                  leading={<RowIcon name="search" />}
+                  onPress={() =>
+                    places.start(tr('common.searchPlace'), (picked) => {
+                      const fields = fieldsFromPick(picked, null);
+                      setName(fields.name);
+                      setAddress(fields.address ?? '');
+                      setLatitude(String(fields.latitude));
+                      setLongitude(String(fields.longitude));
+                      setRevision((n) => n + 1);
+                    })
+                  }>
+                  {tr('common.searchPlace')}
+                </ListItem>
+                <TextInput
+                  key={`name-${revision}`}
+                  defaultValue={name}
+                  onChangeText={setName}
+                  placeholder={tr('places.name')}
+                />
+                <TextInput
+                  key={`address-${revision}`}
+                  defaultValue={address}
+                  onChangeText={setAddress}
+                  placeholder={tr('common.address')}
+                />
+              </FieldGroup.Section>
+              <FieldGroup.Section title={tr('places.coordinates')}>
+                <TextInput
+                  key={`lat-${revision}`}
+                  defaultValue={latitude}
+                  onChangeText={setLatitude}
+                  placeholder={tr('places.latitude')}
+                  keyboardType="numbers-and-punctuation"
+                />
+                <TextInput
+                  key={`lon-${revision}`}
+                  defaultValue={longitude}
+                  onChangeText={setLongitude}
+                  placeholder={tr('places.longitude')}
+                  keyboardType="numbers-and-punctuation"
+                />
+                {coordinateError ? (
+                  <Text textStyle={{ color: rt.colors.danger }}>{tr('places.invalidCoordinates')}</Text>
+                ) : null}
+              </FieldGroup.Section>
+              <FieldGroup.Section>{categorySelect.row}</FieldGroup.Section>
+            </>
+          )}
+          <FieldGroup.Section title={locked ? undefined : tr('common.description')}>
+            {locked ? null : markdown.row}
+            {locked ? null : (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="world" />}
+                onPress={name.trim() && action.online && !fetchingWiki ? () => void fromWikipedia() : undefined}>
+                {fetchingWiki ? tr('common.loading') : tr('locationEdit.descriptionFromWikipedia')}
+              </ListItem>
+            )}
             <TextInput
               key={`link-${revision}`}
               defaultValue={link}
@@ -303,12 +328,14 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
               autoCapitalize="none"
               keyboardType="url"
             />
-            <ListItem
-              colors={rt.listColors}
-              leading={<RowIcon name="link" />}
-              onPress={linkReady && action.online && !readingLink ? () => void fromLink() : undefined}>
-              {readingLink ? tr('common.loading') : tr('places.fillFromLink')}
-            </ListItem>
+            {locked ? null : (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="link" />}
+                onPress={linkReady && action.online && !readingLink ? () => void fromLink() : undefined}>
+                {readingLink ? tr('common.loading') : tr('places.fillFromLink')}
+              </ListItem>
+            )}
           </FieldGroup.Section>
           <FieldGroup.Section title={tr('locationEdit.tagsPrice')}>
             <TextInput
@@ -325,7 +352,7 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
             />
             {currencySelect.row}
           </FieldGroup.Section>
-          <FieldGroup.Section>{publicRow(rt, isPublic, setIsPublic)}</FieldGroup.Section>
+          {locked ? null : <FieldGroup.Section>{publicRow(rt, isPublic, setIsPublic)}</FieldGroup.Section>}
           {!location ? (
             <FieldGroup.Section>
               {select.row}

@@ -102,6 +102,15 @@ export const locationSchema = z.object({
   country: z.object({ country_code: optStr }).nullish().catch(null),
   /** Ids of all collections the location is in (it can be in several). */
   collections: z.array(str).nullish(),
+  /**
+   * The owner's uuid. The server sends a profile (`{uuid, username, …}`) for a place on its own and may send the bare
+   * uuid inside a collection. On v0.14 only the owner changes the place's own details (`ownsLocation`).
+   */
+  user: z
+    .union([str, z.object({ uuid: str })])
+    .nullish()
+    .catch(null)
+    .transform((u) => (u == null ? null : typeof u === 'string' ? u : u.uuid)),
   trails: lenientArray(trailSchema, 'trails').default([]),
   images: lenientArray(imageSchema, 'images').default([]),
   attachments: lenientArray(attachmentSchema, 'attachments').default([]),

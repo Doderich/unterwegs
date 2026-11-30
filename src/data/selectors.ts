@@ -316,6 +316,28 @@ export function locationZone(view: CollectionView, location: Location): string {
 }
 
 /** The signed-in user owns the collection (only the owner may change the collection itself). */
+/**
+ * The signed-in user's uuid within a collection: from their account, else the collaborator marked as them, else the
+ * collection's owner when that is them. Null when it can't be told.
+ */
+export function currentUserUuid(collection: Collection, accountUuid?: string | null): string | null {
+  if (accountUuid) return accountUuid;
+  const me = collection.collaborators.find((c) => c.is_current_user)?.uuid;
+  if (me) return me;
+  return isOwner(collection) ? (collection.user ?? null) : null;
+}
+
+/**
+ * The signed-in user may change the location's own details: name, description, category, address, coordinates and
+ * whether it is public. On v0.14 (`ownerOnly`) only its owner can; the server silently drops these fields for anyone
+ * else (`OWNER_ONLY_LOCATION_FIELDS` in its location view). Older servers let every member. When either side is
+ * unknown, editing stays open.
+ */
+export function ownsLocation(location: { user?: string | null }, me: string | null | undefined, ownerOnly: boolean) {
+  if (!ownerOnly || !location.user || !me) return true;
+  return location.user === me;
+}
+
 export function isOwner(collection: Collection): boolean {
   if (collection.audience?.is_owner != null) return collection.audience.is_owner;
   return collection.collaborators.some((c) => c.is_owner && c.is_current_user);
