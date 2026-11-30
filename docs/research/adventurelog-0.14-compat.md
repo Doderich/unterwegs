@@ -18,7 +18,7 @@ Fixed along the way, on both versions: ending an allauth app session (`lock`, an
 Still open:
 
 - SSO through the browser sheet end to end (the staging server has no Authentik callback). allauth is 0.63.6 in both versions, so `next=/unterwegs/login.html` should still be kept.
-- Native mobile sign-in (`mobile_auth_v1`), as a replacement for the login page.
+- Native mobile sign-in (`mobile_auth_v1`): used since #1 where the server takes the app's callback (ADR 0004); the round trip through a real identity provider is still to be checked.
 - Roles (editor / viewer), guest links, comments and conditional writes are not used yet. The app invites as `editor`.
 
 ## Summary

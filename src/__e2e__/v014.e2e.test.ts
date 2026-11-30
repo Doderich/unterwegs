@@ -14,6 +14,7 @@ import { join } from 'path';
 import { createClient, normalizePath, type ApiClient } from '@/api/client';
 import { compatIssues } from '@/api/compat';
 import type { Collection } from '@/api/schemas';
+import { fetchLoginOptions, mobileAuthCallback, mobileAuthRedirect, redeemMobileAuthCode } from '@/auth/serverLogin';
 import { waitForJob } from '@/data/jobs';
 import { buildCollectionView } from '@/data/selectors';
 
@@ -300,5 +301,21 @@ run('v0.14 features against a real server', () => {
     // "Open in Immich" needs the Immich web app's address, when Immich is connected.
     const immich = (await client.integrations()).immich;
     if (immich?.exists) expect(immich.web_url ?? null).not.toBe(undefined);
+  });
+
+  it('signs in natively only where the server takes the app’s callback (#1)', async () => {
+    if (!current) return;
+    const options = await fetchLoginOptions(server!, nodeFetch);
+    const provider = options.providers.find((p) => p.id)?.id;
+    if (!provider) return;
+    // Android: only the app's own callback; iOS also the server's default, which every v0.14 server takes.
+    const android = await mobileAuthRedirect(server!, provider, nodeFetch, 'android');
+    const ios = await mobileAuthRedirect(server!, provider, nodeFetch, 'ios');
+    console.log(`native sign-in: android ${android ?? 'no'}, ios ${ios ?? 'no'}`);
+    expect(ios).not.toBeNull();
+    // A made-up code is refused before any session exists.
+    await expect(
+      redeemMobileAuthCode(server!, { code: 'x', verifier: 'y', redirectUri: mobileAuthCallback() }, nodeFetch),
+    ).rejects.toThrow();
   });
 });

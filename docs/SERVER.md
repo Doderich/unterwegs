@@ -269,3 +269,9 @@ What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.
 - `GET /api/calendar/events` adds `stop` (a non-optional place on a dated trip day; `resource_id` is the location), `activity` (on a trip day) and dated `checklist` events (checked for `stop`).
 - Logging a stop or day as visited: see the day plan above.
 
+### Native mobile sign-in (#1)
+
+- `GET /api/auth/config` → `social_providers[].id` is the provider's path (`oidc/authentik`, `github`), which `provider` takes below.
+- `GET /accounts/mobile/start/?provider=&code_challenge=&code_challenge_method=S256&state=&redirect_uri=` (no key): **400** when `redirect_uri` isn't in `MOBILE_AUTH_REDIRECT_URIS` (default `adventurelog://auth/callback`), a redirect back to it with `error=invalid_request` for other mistakes, else **302** to the provider's login (checked: `unterwegs://login` 400, the default 302 on staging). After the login the browser lands on `redirect_uri?code=&state=` (or `error=access_denied`).
+- `POST /api/auth/mobile/token` with `{code, code_verifier, redirect_uri}` → `{status: 200, meta: {is_authenticated, session_token}}`; a wrong code gives 400 `invalid_grant` (checked). Codes last 60 s and are spent by any failed attempt.
+

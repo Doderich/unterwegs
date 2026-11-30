@@ -9,7 +9,10 @@ import {
   type BrowserLoginMode,
   deviceKeyName,
   LoginError,
+  mobileAuthUrl,
   parseBrowserLoginResult,
+  parseMobileAuthResult,
+  redeemMobileAuthCode,
 } from './serverLogin';
 
 const toBase64Url = (b64: string) => b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -70,4 +73,52 @@ export async function signInWithBrowser(
     default:
       throw new LoginError(tr('browserLogin.responseDoesntMatchSigninPlease'));
   }
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/** Bytes as base64url without padding (no `btoa` needed). */
+export function base64Url(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    const chars = [(n >> 18) & 63, (n >> 12) & 63, (n >> 6) & 63, n & 63].map((c) => B64[c]);
+    out += chars.slice(0, Math.min(4, bytes.length - i + 1)).join('');
+  }
+  return out;
+}
+
+/** A PKCE pair: a random verifier and its SHA-256 challenge, both base64url without padding. */
+export async function pkcePair(): Promise<{ verifier: string; challenge: string }> {
+  const bytes = Crypto.getRandomBytes(32);
+  const verifier = base64Url(bytes);
+  const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, {
+    encoding: Crypto.CryptoEncoding.BASE64,
+  });
+  return { verifier, challenge: toBase64Url(digest) };
+}
+
+/**
+ * Native sign-in on v0.14 (`mobile_auth_v1`): the provider's login in the system browser sheet (passkeys and
+ * autofill work), a one-time code back to the app, traded with the PKCE verifier for a session that creates this
+ * device's key. No page on the server is needed. Resolves with the key, or null when the user closed the sheet.
+ */
+export async function signInWithMobileAuth(
+  serverUrl: string,
+  provider: string,
+  /** The callback the server takes (`mobileAuthRedirect`). */
+  redirectUri: string,
+): Promise<string | null> {
+  const state = Crypto.randomUUID().replace(/-/g, '');
+  const { verifier, challenge } = await pkcePair();
+  const result = await WebBrowser.openAuthSessionAsync(
+    mobileAuthUrl(serverUrl, { provider, challenge, state, redirectUri }),
+    redirectUri,
+    // Private session: no AdventureLog or identity-provider cookies stay behind in Safari.
+    { preferEphemeralSession: true },
+  );
+  if (result.type !== 'success') return null;
+  const parsed = parseMobileAuthResult(result.url, state, redirectUri);
+  if ('code' in parsed) return redeemMobileAuthCode(serverUrl, { code: parsed.code, verifier, redirectUri });
+  if (parsed.error === 'access_denied') throw new LoginError(tr('browserLogin.signinWasntCompletedPleaseTry'));
+  throw new LoginError(parsed.detail ?? tr('browserLogin.responseDoesntMatchSigninPlease'));
 }
