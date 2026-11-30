@@ -83,6 +83,8 @@ function MapScreenContent() {
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
   const [day, setDay] = useState<string>('all');
+  // Places from this many stars up (0: all); stays and connections always show.
+  const [minRating, setMinRating] = useState('0');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const edits = useCollectionEdits(view);
   const rt = useRowTheme();
@@ -95,7 +97,13 @@ function MapScreenContent() {
     [view],
   );
   // Colour by day, or one day with its stays and the places still open (docs/IPAD.md → The day map).
-  const points = useMemo(() => dayMapPoints(data.points, mapDays, day), [data.points, mapDays, day]);
+  const points = useMemo(() => {
+    const all = dayMapPoints(data.points, mapDays, day);
+    const min = Number(minRating);
+    if (!min || !view) return all;
+    const rating = new Map(view.collection.locations.map((l) => [l.id, l.rating ?? 0]));
+    return all.filter((p) => p.kind !== 'location' || (rating.get(p.id) ?? 0) >= min);
+  }, [data.points, mapDays, day, minRating, view]);
   // Follows the point through an edit, so moving it to another day updates the open sheet.
   const selected = points.find((p) => p.key === selectedKey) ?? null;
   const setSelected = (p: DayMapPoint | null) => setSelectedKey(p?.key ?? null);
@@ -134,6 +142,18 @@ function MapScreenContent() {
     return pinBounds(local.length > 0 ? local : shown.length > 0 ? shown : points);
   }, [points, day]);
 
+  const ratingSelect = useSelect(rt, {
+    title: tr('map.minimumRating'),
+    value: minRating,
+    onChange: setMinRating,
+    hint: tr('map.minimumRating'),
+    options: [
+      { value: '0', label: tr('map.allRatings') },
+      { value: '3', label: '★★★+' },
+      { value: '4', label: '★★★★+' },
+      { value: '5', label: '★★★★★' },
+    ],
+  });
   const daySelect = useSelect(useRowTheme(), {
     title: tr('common.chooseDay'),
     value: day,
@@ -229,7 +249,7 @@ function MapScreenContent() {
   return (
     <MapFrame
       bounds={bounds}
-      topReserve={64}
+      topReserve={Platform.OS === 'android' ? 128 : 64}
       mapStyle={mapStyle}
       topStyle={{ paddingVertical: Platform.OS === 'android' ? 0 : 4, backgroundColor: colors.card }}
       presented={!!selected}
@@ -238,7 +258,10 @@ function MapScreenContent() {
         <Host matchContents={{ vertical: true }} style={{ width: '100%' }}>
           <Column spacing={0} style={{ paddingHorizontal: Platform.OS === 'ios' ? 8 : 0 }}>
             {Platform.OS === 'android' ? (
-              daySelect.row
+              <>
+                {daySelect.row}
+                {ratingSelect.row}
+              </>
             ) : (
               <Row
                 alignment="center"
@@ -246,6 +269,7 @@ function MapScreenContent() {
                 modifiers={[frame({ minHeight: 44 })]}>
                 <Text textStyle={{ color: colors.secondary }}>{tr('map.points', { count: points.length })}</Text>
                 <Spacer flexible />
+                {ratingSelect.row}
                 {daySelect.row}
               </Row>
             )}
@@ -255,6 +279,7 @@ function MapScreenContent() {
       extra={
         <>
           {daySelect.sheet}
+          {ratingSelect.sheet}
           {daySheet.sheet}
           {selected ? null : (
             <MapFab

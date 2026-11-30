@@ -130,7 +130,9 @@ export type ActivityInput = {
   elevation_gain?: number | null;
   start_date?: string | null;
 };
-export type RecommendationCategory = 'tourism' | 'food' | 'lodging';
+/** `tourism`, `food`, `lodging` everywhere; v0.14 also `attractions` (= tourism), `culture`, `nature`, `nightlife`, `activities`. */
+export type RecommendationCategory =
+  'tourism' | 'food' | 'lodging' | 'attractions' | 'culture' | 'nature' | 'nightlife' | 'activities';
 export type CategoryInput = { name: string; display_name: string; icon?: string };
 export type LocationInput = {
   name: string;
@@ -891,8 +893,17 @@ export function createClient(
        * A copy named "Copy of …" in `collectionId` only, with copies of the photos; no visits or attachments.
        * Anyone with access to the location and the collection may do it.
        */
-      duplicateLocation: (locationId: string, collectionId: string) =>
-        send('POST', `/api/locations/${id(locationId)}/duplicate`, { collection_id: collectionId }, locationSchema),
+      duplicateLocation: async (locationId: string, collectionId: string) =>
+        send(
+          'POST',
+          `/api/locations/${id(locationId)}/duplicate`,
+          // v0.14 names the field `collection`; older servers `collection_id`.
+          (await isCurrent()) ? { collection: collectionId } : { collection_id: collectionId },
+          locationSchema,
+        ),
+      /** v0.14: a copy of a place someone else owns in the user's own account (photos, files, trails; no visits). */
+      copyLocationToAccount: (locationId: string) =>
+        send('POST', `/api/locations/${id(locationId)}/duplicate`, {}, locationSchema),
       /** Also removes its itinerary items, visits, images and attachments. */
       deleteLocation: (locationId: string) => send('DELETE', `/api/locations/${id(locationId)}`),
       createLodging: async (l: LodgingInput & { collection: string }, o?: WriteOptions) =>

@@ -500,7 +500,14 @@ export const calendarEventSchema = z.object({
 
 /** `GET /api/integrations`: which integrations the user has set up. */
 export const integrationsSchema = z.object({
-  immich: z.object({ exists: z.boolean(), copy_locally: z.boolean().optional() }).nullish(),
+  immich: z
+    .object({
+      exists: z.boolean(),
+      copy_locally: z.boolean().optional(),
+      /** v0.14: the Immich web app, for "open in Immich" (its map at a place). */
+      web_url: optStr,
+    })
+    .nullish(),
   strava: z.object({ user: z.boolean().nullish(), global: z.boolean().optional() }).nullish(),
   wanderer: z.object({ exists: z.boolean() }).nullish(),
   endurain: z.object({ exists: z.boolean() }).nullish(),

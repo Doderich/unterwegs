@@ -261,3 +261,11 @@ What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.
 - `POST /api/activities` (multipart, the file in `gpx_file` whatever its format) with exactly one of `visit`, `day` (a trip day's id) or `collection` (Ideas). The server converts the file to GPX and fills every field the request leaves out. `PATCH /api/activities/{id}` multipart replaces the file the same way; the fields sent win.
 - Day activities appear in the collection's `day_activities` with `day` and `day_index`.
 
+### Smaller additions (#37)
+
+- Recommendations: `GET /api/recommendations` with `category` `attractions` (`tourism` is its old name), `culture`, `nature`, `food`, `nightlife`, `lodging` or `activities`, `lat`/`lon` (or `location`), `radius`, `sources`, `limit`; results ranked by match.
+- `POST /api/locations/{id}/duplicate` takes `collection` on v0.14 (`collection_id` before; v0.14 ignores that name, so the copy landed in no collection until the app sent the new one). Without a collection it copies someone else's place into one's own account, with photos, files and trails but no visits (checked).
+- `GET /api/integrations` → `immich.web_url`: the Immich web app; its map opens at `/map#15/<lat>/<lon>`.
+- `GET /api/calendar/events` adds `stop` (a non-optional place on a dated trip day; `resource_id` is the location), `activity` (on a trip day) and dated `checklist` events (checked for `stop`).
+- Logging a stop or day as visited: see the day plan above.
+

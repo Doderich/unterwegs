@@ -271,4 +271,34 @@ run('v0.14 features against a real server', () => {
     expect(c.day_activities.find((a) => a.id === saved.id)?.name).toBe('Morgenlauf (neu)');
     await client.edit.deleteActivity(saved.id);
   });
+
+  it('copies places and lists planned stops in the calendar (#37)', async () => {
+    if (!current) return;
+    const original = await client.edit.createLocation({ name: 'Brücke', collection: collectionId });
+    locations.push(original.id);
+    // v0.14 names the target `collection`: the copy lands in the collection.
+    const copy = await client.edit.duplicateLocation(original.id, collectionId);
+    locations.push(copy.id);
+    expect(copy.collections).toContain(collectionId);
+    const own = await client.edit.copyLocationToAccount(original.id);
+    locations.push(own.id);
+    expect(own.collections ?? []).toEqual([]);
+
+    const c = await read();
+    const day = c.itinerary_days[0];
+    await client.edit.addToItinerary({
+      collection: collectionId,
+      content_type: 'location',
+      object_id: copy.id,
+      date: day.date ?? `day-${day.index}`,
+      order: 0,
+    });
+    const events = await client.calendar();
+    expect(events.some((e) => e.type === 'stop' && e.resource_id === copy.id && e.collection_id === collectionId)).toBe(
+      true,
+    );
+    // "Open in Immich" needs the Immich web app's address, when Immich is connected.
+    const immich = (await client.integrations()).immich;
+    if (immich?.exists) expect(immich.web_url ?? null).not.toBe(undefined);
+  });
 });

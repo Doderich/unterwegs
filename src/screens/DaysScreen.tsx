@@ -13,6 +13,7 @@ import {
   type DayEntry,
   type UnscheduledItem,
 } from '@/data/selectors';
+import { tripCenter } from '@/data/recommendations';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { useCollectionContext } from '@/data/CollectionContext';
 import { tr } from '@/i18n';
@@ -80,6 +81,7 @@ export default function DaysScreen() {
   // v0.14 day plans: trip-wide stops, Ideas, and day actions (online).
   const dayPlan = isDayPlan(view.collection);
   const planActions = dayPlan && edits.can('dayPlan');
+  const center = tripCenter(view.collection);
 
   const openItem = (u: UnscheduledItem) => {
     if (u.kind === 'note' || u.kind === 'checklist') openNote(collectionId, u.id);
@@ -264,6 +266,27 @@ export default function DaysScreen() {
                   <Text textStyle={{ fontSize: 13, color: colors.secondary }}>{tr('days.onNoDayYetTap')}</Text>
                 </FieldGroup.SectionFooter>
               )}
+            </FieldGroup.Section>
+          ) : null}
+          {center && edits.can('quickAdd') ? (
+            <FieldGroup.Section>
+              <ListItem
+                colors={listColors}
+                leading={<RowIcon name="nearby" />}
+                supportingText={<Sub>{tr('days.recommendationsHint')}</Sub>}
+                onPress={() =>
+                  router.push({
+                    pathname: '/nearby/[collectionId]',
+                    params: {
+                      collectionId,
+                      lat: String(center.latitude),
+                      lon: String(center.longitude),
+                      name: view.collection.name,
+                    },
+                  })
+                }>
+                {tr('days.recommendationsNearTrip')}
+              </ListItem>
             </FieldGroup.Section>
           ) : null}
           {planActions ? (
