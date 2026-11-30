@@ -1,0 +1,135 @@
+/**
+ * @jest-environment node
+ */
+/**
+ * Live check of the v0.14 features (#27) against a real AdventureLog v0.14+ server. Runs only with E2E_SERVER and
+ * E2E_KEY_FILE set, and skips itself on older servers. Works in a throwaway collection, created and deleted again.
+ *
+ *   E2E_SERVER=https://… E2E_KEY_FILE=/path/to/key npx jest src/__e2e__/v014
+ */
+import { readFileSync } from 'fs';
+
+import { createClient, type ApiClient } from '@/api/client';
+import { compatIssues } from '@/api/compat';
+import type { Collection } from '@/api/schemas';
+import { buildCollectionView } from '@/data/selectors';
+
+import { nodeFetch } from './nodeFetch';
+
+const server = process.env.E2E_SERVER;
+const keyFile = process.env.E2E_KEY_FILE;
+const run = server && keyFile ? describe : describe.skip;
+
+jest.setTimeout(180_000);
+
+run('v0.14 features against a real server', () => {
+  let client: ApiClient;
+  let current = false;
+  let collectionId = '';
+  const locations: string[] = [];
+  const read = (): Promise<Collection> => client.getCollection(collectionId);
+
+  beforeAll(async () => {
+    client = createClient({ serverUrl: server!, apiKey: readFileSync(keyFile!, 'utf8').trim() }, nodeFetch);
+    current = (await client.serverInfo()).generation === 'current';
+    if (!current) return;
+    const c = await client.edit.createCollection({
+      name: 'Unterwegs Testsammlung (v0.14)',
+      description: 'Automatischer Test, wird wieder gelöscht.',
+      start_date: '2027-05-01',
+      end_date: '2027-05-03',
+    });
+    collectionId = c.id;
+  });
+
+  afterAll(async () => {
+    for (const id of locations) await client.edit.deleteLocation(id).catch(() => undefined);
+    if (collectionId) await client.edit.deleteCollection(collectionId).catch(() => undefined);
+  });
+
+  afterEach(() => expect(compatIssues()).toEqual([]));
+
+  it('plans day by day (#32)', async () => {
+    if (!current) return;
+    const temple = await client.edit.createLocation({ name: 'Tempel', collection: collectionId });
+    const garden = await client.edit.createLocation({ name: 'Garten', collection: collectionId });
+    locations.push(temple.id, garden.id);
+    const note = await client.edit.createNote({
+      name: 'Packliste',
+      content: 'Socken',
+      date: null,
+      links: [],
+      collection: collectionId,
+    });
+    let c = await read();
+    expect(c.type).toBe('trip');
+    expect(c.itinerary_days.map((d) => d.index)).toEqual([1, 2, 3]);
+
+    const stop = await client.edit.addToItinerary({
+      collection: collectionId,
+      content_type: 'location',
+      object_id: temple.id,
+      date: '2027-05-01',
+      order: 0,
+    });
+    await client.edit.updatePlacement(collectionId, stop.id, { is_optional: true });
+    await client.edit.placeOffDay(collectionId, 'note', note.id, true);
+    await client.edit.placeOffDay(collectionId, 'location', garden.id, false);
+    c = await read();
+    let view = buildCollectionView(c);
+    expect(view.days[0].entries.map((e) => [e.key, e.placement?.optional])).toEqual([[stop.id, true]]);
+    expect(view.tripWide.map((e) => e.kind)).toEqual(['note']);
+
+    // Day actions: insert before day 1, duplicate the (now second) day, move it, delete one into Ideas.
+    await client.edit.insertDay(collectionId, 1);
+    c = await read();
+    expect(c.itinerary_days).toHaveLength(4);
+    view = buildCollectionView(c);
+    const withTemple = view.days.find((d) => d.entries.some((e) => e.key === stop.id))!;
+    expect(withTemple.number).toBe(2);
+    await client.edit.duplicateDay(collectionId, withTemple.id!);
+    c = await read();
+    expect(c.itinerary_days).toHaveLength(5);
+    expect(c.itinerary.filter((i) => i.object_id === temple.id && i.day_index)).toHaveLength(2);
+    await client.edit.moveDay(collectionId, withTemple.id!, 5);
+    view = buildCollectionView(await read());
+    expect(view.days[4].entries.map((e) => e.key)).toEqual([stop.id]);
+    await client.edit.deleteDay(collectionId, view.days[4].id!, null);
+    c = await read();
+    expect(c.itinerary_days).toHaveLength(4);
+    expect(c.itinerary.find((i) => i.id === stop.id)).toMatchObject({ day_index: null, is_global: false });
+
+    // Logging a day makes visits; shifting moves the dates.
+    view = buildCollectionView(c);
+    const copy = view.days.find((d) => d.entries.some((e) => e.kind === 'location'))!;
+    // The copy is optional like the original, and optional stops are not logged.
+    const copied = copy.entries.find((e) => e.kind === 'location')!;
+    expect(copied.placement?.optional).toBe(true);
+    await client.edit.updatePlacement(collectionId, copied.itineraryId!, { is_optional: false });
+    await client.edit.logDay(collectionId, copy.id!);
+    c = await read();
+    expect(c.locations.find((l) => l.id === temple.id)?.visits.length).toBeGreaterThan(0);
+    const start = c.start_date;
+    await client.edit.shiftTrip(collectionId, 1);
+    c = await read();
+    expect(c.start_date).not.toBe(start);
+    console.log(`day plan: ${c.itinerary_days.length} days from ${c.start_date}, ${c.itinerary.length} items`);
+  });
+
+  it('makes a folder without dates (#32)', async () => {
+    if (!current) return;
+    const folder = await client.edit.createCollection({
+      name: 'Unterwegs Testordner (v0.14)',
+      start_date: null,
+      end_date: null,
+      type: 'folder',
+    });
+    try {
+      const c = await client.getCollection(folder.id);
+      expect(c).toMatchObject({ type: 'folder', start_date: null });
+      expect(buildCollectionView(c).days).toEqual([]);
+    } finally {
+      await client.edit.deleteCollection(folder.id);
+    }
+  });
+});

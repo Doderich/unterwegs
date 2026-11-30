@@ -1,4 +1,15 @@
-import type { Checklist, CollectionSummary, Location, Lodging, Note, Transportation, Collection } from '@/api/schemas';
+import type {
+  Activity,
+  Checklist,
+  CollectionSummary,
+  Image,
+  Location,
+  Lodging,
+  Note,
+  Trail,
+  Transportation,
+  Collection,
+} from '@/api/schemas';
 import { transportTitle } from '@/data/transportName';
 import { todayFor, collectionPhase, collectionTimeZone } from '@/time/today';
 import { departureZone, sleepsThere, stayDates } from '@/time/ownZone';
@@ -7,8 +18,20 @@ import { daysBetween, localDate } from '@/time/tz';
 
 import { compareDayKeys, dayKey, itemDayKey, keyDate, keyIndex, type DayKey } from './dayKey';
 
+/**
+ * How a v0.14 stop is placed: `optional` (may be skipped), local `start`/`end` times (`HH:MM`) on its day, and for a
+ * stay or journey over several days the number of its last day (`spanEnd`). `loggedVisit`: the visit logged from it.
+ */
+export type Placement = {
+  optional: boolean;
+  start: string | null;
+  end: string | null;
+  spanEnd: number | null;
+  loggedVisit: string | null;
+};
+
 /** `itineraryId`: the itinerary item behind the entry; null for entries placed by date only (movable only on the website). */
-type EntryBase = { key: string; startUtc: string | null; itineraryId: string | null };
+type EntryBase = { key: string; startUtc: string | null; itineraryId: string | null; placement?: Placement };
 
 export type DayEntry =
   | (EntryBase & { kind: 'transportation'; transport: Transportation })
@@ -60,12 +83,20 @@ export type Day = {
   entries: DayEntry[];
   /** Where we sleep the night after this day. */
   nightLodging: Lodging | null;
+  /** v0.14: the server's id of the day (day actions need it); null for a date the server has no day for. */
+  id: string | null;
+  /** v0.14: activities, trails and photos on the day itself rather than on a place. */
+  activities: Activity[];
+  trails: Trail[];
+  photos: Image[];
 };
 
 export type CollectionView = {
   collection: Collection;
   timeZone: string;
   days: Day[];
+  /** v0.14: stops that belong to the whole trip rather than to one day. */
+  tripWide: DayEntry[];
   lodgings: { lodging: Lodging; nights: number; checkInDate: string | null; checkOutDate: string | null }[];
 };
 
@@ -122,54 +153,48 @@ export function buildCollectionView(collection: Collection): CollectionView {
     entriesByDate.set(date, list);
   };
 
-  for (const item of collection.itinerary) {
-    const date = itemDayKey(item);
-    if (!date) continue;
+  /** The entry an itinerary item shows as; null when its object is gone. */
+  const entryOf = (item: (typeof collection.itinerary)[number]): DayEntry | null => {
     const key = item.id;
-    if (item.content_type === 'transportation') {
-      const transport = byId.transportation.get(item.object_id);
-      if (!transport) continue;
-      scheduledTransports.add(transport.id);
-      push(date, item.order, {
-        kind: 'transportation',
-        key,
-        itineraryId: key,
-        transport,
-        startUtc: transport.date ?? null,
-      });
-    } else if (item.content_type === 'lodging') {
-      const lodging = byId.lodging.get(item.object_id);
-      if (lodging)
-        push(date, item.order, { kind: 'lodging', key, itineraryId: key, lodging, startUtc: lodging.check_in ?? null });
-    } else if (item.content_type === 'location') {
-      const location = byId.location.get(item.object_id);
-      if (location)
-        push(date, item.order, {
-          kind: 'location',
-          key,
-          itineraryId: key,
-          location,
-          startUtc: item.start_datetime ?? null,
-        });
-    } else if (item.content_type === 'note') {
-      const note = byId.note.get(item.object_id);
-      if (note) {
-        scheduledNotes.add(note.id);
-        push(date, item.order, { kind: 'note', key, itineraryId: key, note, startUtc: item.start_datetime ?? null });
+    const base = { key, itineraryId: key, placement: placementOf(item) };
+    switch (item.content_type) {
+      case 'transportation': {
+        const transport = byId.transportation.get(item.object_id);
+        return transport ? { ...base, kind: 'transportation', transport, startUtc: transport.date ?? null } : null;
       }
-    } else if (item.content_type === 'checklist') {
-      const checklist = byId.checklist.get(item.object_id);
-      if (checklist) {
-        scheduledNotes.add(checklist.id);
-        push(date, item.order, {
-          kind: 'checklist',
-          key,
-          itineraryId: key,
-          checklist,
-          startUtc: item.start_datetime ?? null,
-        });
+      case 'lodging': {
+        const lodging = byId.lodging.get(item.object_id);
+        return lodging ? { ...base, kind: 'lodging', lodging, startUtc: lodging.check_in ?? null } : null;
       }
+      case 'location': {
+        const location = byId.location.get(item.object_id);
+        return location ? { ...base, kind: 'location', location, startUtc: item.start_datetime ?? null } : null;
+      }
+      case 'note': {
+        const note = byId.note.get(item.object_id);
+        return note ? { ...base, kind: 'note', note, startUtc: item.start_datetime ?? null } : null;
+      }
+      case 'checklist': {
+        const checklist = byId.checklist.get(item.object_id);
+        return checklist ? { ...base, kind: 'checklist', checklist, startUtc: item.start_datetime ?? null } : null;
+      }
+      default:
+        return null;
     }
+  };
+
+  const tripWide: DayEntry[] = [];
+  for (const item of [...collection.itinerary].sort((a, b) => a.order - b.order)) {
+    const entry = entryOf(item);
+    if (!entry) continue;
+    if (entry.kind === 'transportation') scheduledTransports.add(entry.transport.id);
+    if (entry.kind === 'note' || entry.kind === 'checklist') scheduledNotes.add(entryObjectId(entry));
+    if (item.is_global) {
+      tripWide.push(entry);
+      continue;
+    }
+    const date = itemDayKey(item);
+    if (date) push(date, item.order, entry);
   }
 
   // Dated notes / checklists not on the itinerary show up on their day (only days the collection already has).
@@ -214,14 +239,21 @@ export function buildCollectionView(collection: Collection): CollectionView {
     const date = keyDate(key);
     const night = date ? lodgingDates.find((l) => sleepsThere(l, date)) : undefined;
     const meta = dayMeta.get(key);
+    const number = i + 1;
+    const onDay = (x: { day?: string | null; day_index?: number | null }) =>
+      (meta?.id != null && x.day === meta.id) || (x.day == null && x.day_index === (meta?.index ?? number));
     return {
       key,
       date,
-      number: i + 1,
+      number,
       name: meta?.name ?? null,
       description: meta?.description ?? null,
       entries,
       nightLodging: night?.lodging ?? null,
+      id: meta?.id && !meta.id.startsWith('pending-') ? meta.id : null,
+      activities: (collection.day_activities ?? []).filter(onDay),
+      trails: (collection.day_trails ?? []).filter(onDay),
+      photos: meta?.id ? (collection.day_images ?? []).filter((p) => p.object_id === meta.id) : [],
     };
   });
 
@@ -234,8 +266,28 @@ export function buildCollectionView(collection: Collection): CollectionView {
     }))
     .sort((a, b) => (a.checkInDate ?? '').localeCompare(b.checkInDate ?? ''));
 
-  return { collection, timeZone, days, lodgings };
+  return { collection, timeZone, days, tripWide, lodgings };
 }
+
+/** `14:30:00` → `14:30` */
+const hhmm = (time: string | null | undefined) => (time ? time.slice(0, 5) : null);
+
+function placementOf(item: Collection['itinerary'][number]): Placement | undefined {
+  if (item.is_optional == null && item.start_time == null && item.span_end_index == null) return undefined;
+  return {
+    optional: !!item.is_optional,
+    start: hhmm(item.start_time),
+    end: hhmm(item.end_time),
+    spanEnd: item.span_end_index ?? null,
+    loggedVisit: item.logged_visit ?? null,
+  };
+}
+
+/** v0.14: a collection that only groups places (no days, no dates). */
+export const isFolder = (collection: Collection) => collection.type === 'folder';
+
+/** v0.14: a trip planned day by day; day actions (insert, move, duplicate, delete, shift) work on it. */
+export const isDayPlan = (collection: Collection) => collection.type === 'trip';
 
 /** `YYYY-MM-DD` dates from start to end, inclusive; empty when a date is missing or the range is implausible. */
 export function dateRange(start: string | null | undefined, end: string | null | undefined): string[] {
@@ -355,7 +407,8 @@ export type UnscheduledItem =
  */
 export function unscheduled(view: CollectionView): UnscheduledItem[] {
   const c = view.collection;
-  const onItinerary = new Set(c.itinerary.filter((i) => itemDayKey(i)).map((i) => i.object_id));
+  // Trip-wide stops have their own section; Ideas (v0.14 items on no day) are listed here.
+  const onItinerary = new Set(c.itinerary.filter((i) => i.is_global || itemDayKey(i)).map((i) => i.object_id));
   const days = new Set(view.days.map((d) => d.key));
   const dated = (date: string | null | undefined) => !!date && days.has(date.slice(0, 10));
   return [

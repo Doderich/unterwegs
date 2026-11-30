@@ -90,7 +90,24 @@ export function socialKind(pageUrl: string): 'post' | 'profile' | null {
   const parts = pathParts(url);
   if (host === 'instagram.com') {
     if (/\/(reel|p|tv|stories|share)\//i.test(url.pathname)) return 'post';
-    return oneOf(parts, new Set(['explore', 'accounts', 'stories', 'direct', 'about', 'legal', 'developer', 'emails', 'share', 'reel', 'reels', 'p', 'tv']));
+    return oneOf(
+      parts,
+      new Set([
+        'explore',
+        'accounts',
+        'stories',
+        'direct',
+        'about',
+        'legal',
+        'developer',
+        'emails',
+        'share',
+        'reel',
+        'reels',
+        'p',
+        'tv',
+      ]),
+    );
   }
   if (host === 'facebook.com' || host === 'fb.com' || host === 'fb.watch') {
     if (host === 'fb.watch') return parts.length > 0 ? 'post' : null;
@@ -101,21 +118,78 @@ export function socialKind(pageUrl: string): 'post' | 'profile' | null {
     if (/^profile\.php$/i.test(parts[0] ?? '') || parts[0]?.toLowerCase() === 'people') return 'profile';
     return oneOf(
       parts,
-      new Set(['watch', 'reel', 'reels', 'share', 'stories', 'login', 'marketplace', 'gaming', 'groups', 'events', 'help', 'privacy', 'pages', 'friends', 'search', 'hashtag', 'dialog', 'sharer']),
+      new Set([
+        'watch',
+        'reel',
+        'reels',
+        'share',
+        'stories',
+        'login',
+        'marketplace',
+        'gaming',
+        'groups',
+        'events',
+        'help',
+        'privacy',
+        'pages',
+        'friends',
+        'search',
+        'hashtag',
+        'dialog',
+        'sharer',
+      ]),
     );
   }
   if (host === 'x.com' || host === 'twitter.com') {
     if (parts.includes('status')) return 'post';
-    if (parts.length === 2 && ['media', 'with_replies', 'likes', 'highlights', 'photo'].includes(parts[1].toLowerCase())) return 'profile';
-    return oneOf(parts, new Set(['home', 'explore', 'search', 'settings', 'i', 'intent', 'share', 'messages', 'notifications', 'compose', 'login', 'signup', 'hashtag']));
+    if (
+      parts.length === 2 &&
+      ['media', 'with_replies', 'likes', 'highlights', 'photo'].includes(parts[1].toLowerCase())
+    )
+      return 'profile';
+    return oneOf(
+      parts,
+      new Set([
+        'home',
+        'explore',
+        'search',
+        'settings',
+        'i',
+        'intent',
+        'share',
+        'messages',
+        'notifications',
+        'compose',
+        'login',
+        'signup',
+        'hashtag',
+      ]),
+    );
   }
   if (host === 'threads.com' || host === 'threads.net') {
     if (parts.includes('post')) return 'post';
     return oneOf(parts, new Set(['login', 'intent', 'search', 'activity']));
   }
   if (host === 'tiktok.com' || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
-    if (host !== 'tiktok.com' || parts.includes('video') || parts.includes('photo') || parts[0]?.toLowerCase() === 't') return 'post';
-    return oneOf(parts, new Set(['explore', 'discover', 'tag', 'music', 'search', 'live', 'following', 'foryou', 'legal', 'about', 'login', 'embed']));
+    if (host !== 'tiktok.com' || parts.includes('video') || parts.includes('photo') || parts[0]?.toLowerCase() === 't')
+      return 'post';
+    return oneOf(
+      parts,
+      new Set([
+        'explore',
+        'discover',
+        'tag',
+        'music',
+        'search',
+        'live',
+        'following',
+        'foryou',
+        'legal',
+        'about',
+        'login',
+        'embed',
+      ]),
+    );
   }
   if (host === 'youtube.com' || host === 'music.youtube.com' || host === 'youtu.be') {
     if (host === 'youtu.be') return parts.length === 1 ? 'post' : null;
@@ -152,7 +226,9 @@ const AUTHOR_TITLE =
 function postCaption(preview: LinkPreview): string | null {
   const description = preview.description?.replace(/\s+-\s+@[\w.]+ on .+$/i, '').trim() || null;
   const title = preview.title?.replace(/\s+[-–]\s*YouTube$/i, '').trim() || null;
-  const quoted = title?.match(/\bon\s+(?:Instagram|TikTok|X|Twitter|Threads|Facebook|YouTube|Bluesky|LinkedIn):\s*"([\s\S]*)"\s*$/i)?.[1]?.trim();
+  const quoted = title
+    ?.match(/\bon\s+(?:Instagram|TikTok|X|Twitter|Threads|Facebook|YouTube|Bluesky|LinkedIn):\s*"([\s\S]*)"\s*$/i)?.[1]
+    ?.trim();
   if (title && !AUTHOR_TITLE.test(title)) {
     if (description && description !== title) return `${title}\n\n${description}`;
     return title;
@@ -165,7 +241,9 @@ function profileName(title: string | null): string | null {
   let text = title?.replace(/\s+/g, ' ').trim() ?? '';
   if (!text || isShellTitle(text)) return null;
   text = text.replace(/\s+[|•·/]\s+.*$/, '').trim();
-  text = text.replace(/\s+on\s+(?:X|Twitter|Instagram|TikTok|Threads|Facebook|YouTube|Bluesky|LinkedIn|Pinterest)\s*$/i, '').trim();
+  text = text
+    .replace(/\s+on\s+(?:X|Twitter|Instagram|TikTok|Threads|Facebook|YouTube|Bluesky|LinkedIn|Pinterest)\s*$/i, '')
+    .trim();
   text = text.split(/\s+\(/)[0]?.trim() ?? '';
   text = text.replace(/\s+@[\w.]+$/, '').trim();
   if (!text || isShellTitle(text)) return null;
@@ -180,7 +258,8 @@ function profileName(title: string | null): string | null {
 export function placeFieldsFromPreview(pageUrl: string, preview: LinkPreview): PlaceFields {
   const kind = socialKind(pageUrl);
   if (kind === 'post') return { name: null, description: postCaption(preview), imageUrl: preview.imageUrl };
-  if (kind === 'profile') return { name: profileName(preview.title), description: preview.description, imageUrl: preview.imageUrl };
+  if (kind === 'profile')
+    return { name: profileName(preview.title), description: preview.description, imageUrl: preview.imageUrl };
   return { name: preview.title, description: preview.description, imageUrl: preview.imageUrl };
 }
 

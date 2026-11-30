@@ -20,7 +20,9 @@ describe('link preview', () => {
     expect(linkPreview('<meta property="og:title" content="Ramen on Instagram: &quot;late&quot;">', page).title).toBe(
       'Ramen on Instagram: "late"',
     );
-    expect(linkPreview('<title>Instagram</title><meta property="og:image" content="https://cdn.example/a.jpg">', page)).toEqual({
+    expect(
+      linkPreview('<title>Instagram</title><meta property="og:image" content="https://cdn.example/a.jpg">', page),
+    ).toEqual({
       title: null,
       description: null,
       imageUrl: 'https://cdn.example/a.jpg',

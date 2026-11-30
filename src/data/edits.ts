@@ -163,12 +163,12 @@ export const withOrder = (collection: Collection, updates: OrderUpdate[]): Colle
     ...collection,
     itinerary: collection.itinerary.map((i) => {
       const u = byId.get(i.id);
-      return u ? { ...i, date: keyDate(u.date), day_index: keyIndex(u.date), order: u.order } : i;
+      // On a day it is no longer trip-wide (v0.14).
+      return u ? { ...i, date: keyDate(u.date), day_index: keyIndex(u.date), order: u.order, is_global: false } : i;
     }),
   };
 };
 
-/** Placeholder ids for optimistic creates; replaced by the server response. */
 /**
  * The id of something made offline until the server has it: a UUID, so a v0.14 server can keep it as the record's
  * own id (`client_ids_v1`) and later edits need no remapping. Older servers give it a new one.

@@ -162,9 +162,12 @@ export type TransportationInput = {
 export type CollectionInput = {
   name: string;
   description?: string | null;
-  start_date: string;
-  end_date: string;
+  /** Null only for a v0.14 folder. */
+  start_date: string | null;
+  end_date: string | null;
   link?: string | null;
+  /** v0.14: `folder` groups places without days or dates. */
+  type?: 'trip' | 'folder';
 };
 
 export type ChecklistInput = {
@@ -713,6 +716,56 @@ export function createClient(
           throw e;
         });
       },
+      /** v0.14 day plans: adds a day at `position` (1 = first; later days move up), or at the end. */
+      insertDay: (collectionId: string, position: number | null) =>
+        send('POST', `/api/collections/${id(collectionId)}/days`, position ? { position } : {}),
+      /** v0.14: a copy of the day and its stops right after it. */
+      duplicateDay: (collectionId: string, dayId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/duplicate`, {}),
+      /** v0.14: makes the day number `position`; the days between shift by one. */
+      moveDay: (collectionId: string, dayId: string, position: number) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/move`, { position }),
+      /**
+       * v0.14: deletes a day; later days move down. Its stops go to another day (`targetDayId`) or to Ideas
+       * (`null`); a day with stops and no destination is refused (`destination_required`).
+       */
+      deleteDay: (collectionId: string, dayId: string, targetDayId: string | null) => {
+        const query = targetDayId ? `destination=day&target_day=${id(targetDayId)}` : 'destination=ideas';
+        return send('DELETE', `/api/collections/${id(collectionId)}/days/${id(dayId)}?${query}`);
+      },
+      /** v0.14: moves a dated trip by `days` (may be negative). Visits already logged stay where they are. */
+      shiftTrip: (collectionId: string, days: number) =>
+        send('POST', `/api/collections/${id(collectionId)}/itinerary/shift`, { days }),
+      /**
+       * v0.14: changes a stop in place (optional, local times on its day) or moves it to the trip-wide list
+       * (`is_global`) or to Ideas (`day_index: null`). Times on a stay or journey also change its dates.
+       */
+      updatePlacement: (
+        collectionId: string,
+        itemId: string,
+        p: {
+          is_optional?: boolean;
+          start_time?: string | null;
+          end_time?: string | null;
+          is_global?: boolean;
+          day_index?: number | null;
+          span_end_index?: number | null;
+        },
+      ) => send('PATCH', `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}`, p, itineraryItemSchema),
+      /** v0.14: puts a record into the trip-wide list or into Ideas (`is_global` false, no day). */
+      placeOffDay: (collectionId: string, contentType: string, objectId: string, isGlobal: boolean) =>
+        send(
+          'POST',
+          `/api/collections/${id(collectionId)}/itinerary-items`,
+          { content_type: contentType, object_id: objectId, is_global: isGlobal },
+          itineraryItemSchema,
+        ),
+      /** v0.14: one visit for this stop's day (or the one it already logged). */
+      logStop: (collectionId: string, itemId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}/log-visit`, {}),
+      /** v0.14: a visit for every non-optional place on the day that has none yet. */
+      logDay: (collectionId: string, dayId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/log-visit`, {}),
       removeFromItinerary: async (collectionId: string, itemId: string) =>
         send(
           'DELETE',

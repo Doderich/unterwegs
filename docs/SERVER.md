@@ -217,3 +217,21 @@ Management writes were tested with mocked HTTP responses, not against existing i
 ## Official public demo
 
 Read-only checks on **05.11.2026** against `https://demo.adventurelog.app`, linked from [AdventureLog’s official website](https://adventurelog.app/): `GET /auth/social-providers` returns 200 with `[]`; `GET /auth/app/v1/auth/session` returns 401 with the login flow and `is_authenticated: false`. The website serves its normal login/signup interface. Unterwegs offers a shortcut to this server using the existing password/browser sign-in paths; no shared password or API key is bundled. Authenticated API compatibility, API-key creation and account signup have not been verified against this independently operated instance.
+
+## v0.14 features (verified 01.12.2026 against the v0.14.0 staging server)
+
+What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.14-compat.md](research/adventurelog-0.14-compat.md). Checked with `src/__e2e__/v014.e2e.test.ts` and `src/__e2e__/offlineSync.e2e.test.ts` in throwaway collections.
+
+### Conditional writes and client ids (#31)
+
+- `/api/server-info` lists `conditional_writes_v1` and `client_ids_v1`. Both apply to notes, checklists, locations, lodgings, transportations, visits and collections (`ConditionalWritesMixin`, `ClientIdsMixin` upstream), not to trails, activities, attachments, images or itinerary items.
+- `ETag` = the record's `updated_at` in microseconds since 1970, quoted (`"1793463612828705"`). `If-Match` on PATCH/PUT/DELETE: a different version answers **412** `{"code":"precondition_failed","current":{…record now…}}`; nothing is changed.
+- `POST` with `"id": "<uuid>"` creates the record with that id; the same id again answers **200** with the stored record (a safe retry); an id of a record the user can't see is **409**.
+
+### Day plan (#32)
+
+- `GET /api/collections/{id}` adds `type` (`trip` / `folder`), `day_count`, `timezone` (trips converted from v0.13 have `UTC`), `day_activities`, `day_trails` (with `day` id and `day_index`) and `day_images` (with `object_id` = the day's id). Itinerary items add `is_optional`, `start_time` / `end_time` (`HH:MM:SS`, local), `timezone`, `span_end_index` and `logged_visit`.
+- Placement: on a day (`day_index`), trip-wide (`is_global: true`, **notes and checklists only**, else 400 "Only notes and checklists can be trip-wide"), or Ideas (neither). `PATCH …/itinerary-items/{id}` with `is_optional` / times changes it in place; `day_index`, `is_global`, `order`, `span_end_index` move it.
+- Day actions answer with the whole plan: `POST …/days` (`position`, 1-based; later days move up), `POST …/days/{id}/duplicate` (copy after it, stops included, `is_optional` kept), `POST …/days/{id}/move` (`position`), `DELETE …/days/{id}?destination=ideas` or `?destination=day&target_day=<id>` (400 `destination_required` when the day has stops and none is given). `POST …/itinerary/shift` with `days` (or `start_date`) moves a dated trip.
+- `POST …/itinerary-items/{id}/log-visit` makes one visit for the stop's day (200 when it already logged one); `POST …/days/{id}/log-visit` logs every non-optional place on the day.
+- `POST /api/collections` without dates and with `type: folder` makes a folder (no days).

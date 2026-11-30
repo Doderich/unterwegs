@@ -46,8 +46,12 @@ import { queryKeys } from './queries';
 import { canEditCollection, locationZone, type DayEntry, type Day, type CollectionView } from './selectors';
 import { readsAffectedBy } from './affected';
 
-/** Edits that only make sense with the server at hand: they look something up or let the server compute. */
-const ONLINE_ONLY = new Set(['quickAdd', 'importImage', 'autoGenerateItinerary']);
+/**
+ * Edits that only make sense with the server at hand: they look something up or let the server compute. `dayPlan`:
+ * v0.14 day actions (insert, duplicate, move, delete a day, shift the dates) and placement changes, which move many
+ * items at once on the server; `logVisit`: visits made from the plan.
+ */
+const ONLINE_ONLY = new Set(['quickAdd', 'importImage', 'autoGenerateItinerary', 'dayPlan', 'logVisit']);
 
 /**
  * Every edit of one collection's content, through one interface. Most go through the outbox (ADR 0016): saved on
@@ -99,6 +103,13 @@ export function useCollectionEdits(view: CollectionView | null) {
       enqueue(op);
       return Promise.resolve(result);
     }
+
+    const none = Promise.resolve(null);
+    /** One itinerary item with some of its fields changed (the optimistic part of a placement change). */
+    const withItem = (t: Collection, itemId: string, fields: Partial<Collection['itinerary'][number]>): Collection => ({
+      ...t,
+      itinerary: t.itinerary.map((i) => (i.id === itemId ? { ...i, ...fields } : i)),
+    });
 
     const changeChecklist = (checklist: Checklist, change: ChecklistChange) =>
       queue({ type: 'checklist', collectionId, checklistId: checklist.id, change }, true);
@@ -350,6 +361,48 @@ export function useCollectionEdits(view: CollectionView | null) {
           },
         );
       },
+      /** v0.14: a new day at `position` (1 = first), or at the end. */
+      insertDay: (position: number | null) => run(null, () => client.edit.insertDay(collectionId, position)),
+      /** v0.14: a copy of the day and its stops right after it. */
+      duplicateDay: (day: Day) => (day.id ? run(null, () => client.edit.duplicateDay(collectionId, day.id!)) : none),
+      /** v0.14: the day becomes number `position`. */
+      moveDay: (day: Day, position: number) =>
+        day.id ? run(null, () => client.edit.moveDay(collectionId, day.id!, position)) : none,
+      /** v0.14: deletes the day; its stops go to `target`, or to Ideas when null. */
+      deleteDay: (day: Day, target: Day | null) =>
+        day.id ? run(null, () => client.edit.deleteDay(collectionId, day.id!, target?.id ?? null)) : none,
+      /** v0.14: moves the whole trip by `days`. */
+      shiftTrip: (days: number) => run(null, () => client.edit.shiftTrip(collectionId, days)),
+      /** v0.14: marks a stop as one that may be skipped, or not. */
+      setOptional: (entry: DayEntry, optional: boolean) =>
+        entry.itineraryId
+          ? run(
+              (t) => withItem(t, entry.itineraryId!, { is_optional: optional }),
+              () => client.edit.updatePlacement(collectionId, entry.itineraryId!, { is_optional: optional }),
+            )
+          : none,
+      /** v0.14: takes a stop off its day, into the trip-wide list (`global`) or into Ideas. */
+      moveOffDay: (entry: DayEntry, global: boolean) =>
+        entry.itineraryId
+          ? run(
+              (t) => withItem(t, entry.itineraryId!, { is_global: global, day_index: null, date: null }),
+              () =>
+                client.edit.updatePlacement(
+                  collectionId,
+                  entry.itineraryId!,
+                  global ? { is_global: true } : { is_global: false, day_index: null },
+                ),
+            )
+          : none,
+      /** v0.14: puts something on no day yet into the trip-wide list. */
+      addTripWide: (kind: DayEntry['kind'], objectId: string) =>
+        run(null, () => client.edit.placeOffDay(collectionId, kind, objectId, true)),
+      /** v0.14: a visit for this stop's day. */
+      logStop: (entry: DayEntry) =>
+        entry.itineraryId ? run(null, () => client.edit.logStop(collectionId, entry.itineraryId!)) : none,
+      /** v0.14: a visit for every place on the day that has none. */
+      logDay: (day: Day) => (day.id ? run(null, () => client.edit.logDay(collectionId, day.id!)) : none),
+
       /** Fills the empty day plan from dates on the server; the refetch brings the new items. */
       autoGenerateItinerary: () => run(null, () => client.edit.autoGenerateItinerary(collectionId)),
 

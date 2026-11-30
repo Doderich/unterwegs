@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { useCollectionView } from '@/data/queries';
+import { useCollectionView, useCurrentApi } from '@/data/queries';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { useCollectionsActions } from '@/data/useCollectionsActions';
 import { tr } from '@/i18n';
@@ -15,7 +15,7 @@ import { daysBetween, deviceTimeZone } from '@/time/tz';
 import { useDateTimeRow } from '@/ui/DateTimeRow';
 import { nextDate } from '@/ui/formValues';
 import { androidToolbarIcon } from '@/ui/icons';
-import { RowIcon, useRowTheme } from '@/ui/rows';
+import { RowIcon, switchRow, useRowTheme } from '@/ui/rows';
 import { useColors } from '@/ui/theme';
 import { Text } from '@/ui/Text';
 import { useInitialInputFocus } from '@/ui/useInitialInputFocus';
@@ -39,6 +39,12 @@ export default function CollectionEditScreen() {
   const [description, setDescription] = useState(collection?.description ?? '');
   const [link, setLink] = useState(collection?.link ?? '');
   const [saving, setSaving] = useState(false);
+  // v0.14: a new collection can be a folder, which only groups places (no days, no dates).
+  const current = useCurrentApi();
+  const [folder, setFolder] = useState(false);
+  const asFolder = !collection && current && folder;
+  // A folder keeps having no dates when edited.
+  const noDates = asFolder || (collection?.type === 'folder' && !collection.start_date);
   const markdown = useMarkdownEditor(rt, description, setDescription);
 
   const startRow = useDateTimeRow(rt, {
@@ -61,16 +67,17 @@ export default function CollectionEditScreen() {
 
   const save = async () => {
     if (!name.trim() || saving) return;
-    if (!datesOk) {
+    if (!datesOk && !noDates) {
       Alert.alert(tr('collectionEdit.checkDates'), tr('collectionEdit.lastDayMustOnOr'));
       return;
     }
     const input = {
       name: name.trim(),
-      start_date: start,
-      end_date: end,
+      start_date: noDates ? null : start,
+      end_date: noDates ? null : end,
       description: description.trim() || null,
       link: link.trim() || null,
+      ...(asFolder ? { type: 'folder' as const } : {}),
     };
 
     if (!collection) {
@@ -149,15 +156,29 @@ export default function CollectionEditScreen() {
               {...initialFocus}
             />
           </FieldGroup.Section>
-          <FieldGroup.Section title={tr('collectionEdit.dates')}>
-            {startRow.row}
-            {endRow.row}
-            <FieldGroup.SectionFooter>
-              <Text textStyle={{ fontSize: 13, color: datesOk ? colors.secondary : colors.danger }}>
-                {datesOk ? tr('common.days', { count: days }) : tr('collectionEdit.lastDayMustOnOr')}
-              </Text>
-            </FieldGroup.SectionFooter>
-          </FieldGroup.Section>
+          {!collection && current ? (
+            <FieldGroup.Section>
+              {switchRow(rt, {
+                label: tr('collectionEdit.folder'),
+                value: folder,
+                onChange: setFolder,
+              })}
+              <FieldGroup.SectionFooter>
+                <Text textStyle={{ fontSize: 13, color: colors.secondary }}>{tr('collectionEdit.folderHint')}</Text>
+              </FieldGroup.SectionFooter>
+            </FieldGroup.Section>
+          ) : null}
+          {noDates ? null : (
+            <FieldGroup.Section title={tr('collectionEdit.dates')}>
+              {startRow.row}
+              {endRow.row}
+              <FieldGroup.SectionFooter>
+                <Text textStyle={{ fontSize: 13, color: datesOk ? colors.secondary : colors.danger }}>
+                  {datesOk ? tr('common.days', { count: days }) : tr('collectionEdit.lastDayMustOnOr')}
+                </Text>
+              </FieldGroup.SectionFooter>
+            </FieldGroup.Section>
+          )}
           <FieldGroup.Section title={tr('collectionEdit.description')}>
             {markdown.row}
             <TextInput

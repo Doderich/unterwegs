@@ -20,7 +20,7 @@ describe('categoryName', () => {
     expect(categoryLabel({ name: 'food', display_name: null, icon: null })).toBe('food');
   });
 
-  it('lists collection categories before the user\'s, and drafts a unique name from a leading emoji', () => {
+  it("lists collection categories before the user's, and drafts a unique name from a leading emoji", () => {
     const choices = categoryChoices(
       [{ name: 'food', display_name: 'Essen', icon: '🍜' }],
       [

@@ -59,6 +59,9 @@ export const activitySchema = z.object({
   start_date: optStr,
   timezone: optStr,
   calories: optNum,
+  /** v0.14: an activity on a day of a trip (no place), by the day's id and position. */
+  day: optStr,
+  day_index: optNum,
 });
 export type Activity = z.infer<typeof activitySchema>;
 
@@ -69,6 +72,9 @@ export const trailSchema = z.object({
   link: optStr,
   provider: optStr,
   wanderer_link: optStr,
+  /** v0.14: a trail on a day of a trip (no place). */
+  day: optStr,
+  day_index: optNum,
 });
 export type Trail = z.infer<typeof trailSchema>;
 
@@ -213,6 +219,16 @@ export const itineraryItemSchema = z.object({
   order: z.number().default(0),
   start_datetime: optStr,
   end_datetime: optStr,
+  /** v0.14: a stop that may be skipped. */
+  is_optional: z.boolean().nullish(),
+  /** v0.14: local times (`HH:MM:SS`) on the stop's day, in `timezone` (else the trip's). */
+  start_time: optStr,
+  end_time: optStr,
+  timezone: optStr,
+  /** v0.14: a stay or journey over several days: the number of its last day. */
+  span_end_index: z.number().nullish(),
+  /** v0.14: the visit logged from this stop. */
+  logged_visit: optStr,
 });
 
 export const collaboratorSchema = z.object({
@@ -269,6 +285,15 @@ export const collectionSchema = collectionSummarySchema.extend({
   collaborators: lenientArray(collaboratorSchema, 'collaborators').default([]),
   /** v0.14 only; older servers let every member edit. */
   audience: audienceSchema.nullish(),
+  /** v0.14: `trip` (a day plan) or `folder` (places only, no dates). */
+  type: optStr,
+  day_count: optNum,
+  /** v0.14: the trip's time zone, the default for new times. Converted trips have `UTC`. */
+  timezone: optStr,
+  /** v0.14: activities, trails and photos on days of the trip rather than on a place. */
+  day_activities: lenientArray(activitySchema, 'day_activities').default([]),
+  day_trails: lenientArray(trailSchema, 'day_trails').default([]),
+  day_images: lenientArray(imageSchema.extend({ object_id: optStr }), 'day_images').default([]),
 });
 
 /** `GET /api/reverse-geocode/search?query=` (Nominatim results through the server). */

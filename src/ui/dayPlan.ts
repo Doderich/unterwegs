@@ -1,6 +1,14 @@
 import { Alert } from 'react-native';
 
-import { entryObjectId, entryTitle, unscheduled, type CollectionView, type Day, type DayEntry } from '@/data/selectors';
+import {
+  entryObjectId,
+  entryTitle,
+  isDayPlan,
+  unscheduled,
+  type CollectionView,
+  type Day,
+  type DayEntry,
+} from '@/data/selectors';
 import type { CollectionEdits } from '@/data/useCollectionEdits';
 import { transportTitle } from '@/data/transportName';
 import { tr } from '@/i18n';
@@ -102,6 +110,7 @@ export function entryActions(
         return false;
       },
     },
+    ...placementActions(view, entry, edits),
     {
       label: tr('dayEdit.removeFromDay'),
       icon: 'remove',
@@ -113,6 +122,127 @@ export function entryActions(
           { text: tr('common.remove'), style: 'destructive', onPress: () => void edits.removeEntry(entry) },
         ]),
     },
+  ];
+}
+
+/** Only notes and checklists can belong to the whole trip (v0.14). */
+export const canBeTripWide = (kind: DayEntry['kind']) => kind === 'note' || kind === 'checklist';
+
+/**
+ * v0.14 day plans, online: mark a stop optional, log its visit, take it off the day into the trip-wide list or into
+ * Ideas. Nothing on older servers.
+ */
+export function placementActions(view: CollectionView, entry: DayEntry, edits: CollectionEdits): SheetAction[] {
+  if (!isDayPlan(view.collection) || !entry.itineraryId || !edits.can('dayPlan')) return [];
+  const optional = !!entry.placement?.optional;
+  return [
+    {
+      label: optional ? tr('dayEdit.notOptional') : tr('dayEdit.markOptional'),
+      hint: optional ? undefined : tr('dayEdit.optionalHint'),
+      icon: 'star',
+      onPress: () => void edits.setOptional(entry, !optional),
+    },
+    ...(entry.kind === 'location' && !entry.placement?.loggedVisit && edits.can('logVisit')
+      ? [
+          {
+            label: tr('dayEdit.logVisit'),
+            hint: tr('dayEdit.logVisitHint'),
+            icon: 'visit' as const,
+            onPress: () => void edits.logStop(entry),
+          },
+        ]
+      : []),
+    ...(canBeTripWide(entry.kind)
+      ? [
+          {
+            label: tr('dayEdit.toWholeTrip'),
+            icon: 'luggage' as const,
+            onPress: () => void edits.moveOffDay(entry, true),
+          },
+        ]
+      : []),
+    { label: tr('dayEdit.toIdeas'), icon: 'addToPlan', onPress: () => void edits.moveOffDay(entry, false) },
+  ];
+}
+
+/**
+ * v0.14 day actions for the day editor: insert a day before or after, duplicate, move earlier or later, log every
+ * place as visited, delete (choosing where its stops go). Empty on older servers or offline.
+ */
+export function dayActions(
+  view: CollectionView,
+  day: Day,
+  edits: CollectionEdits,
+  open: (title: string, actions: SheetAction[]) => void,
+  afterDelete: () => void,
+): SheetAction[] {
+  if (!isDayPlan(view.collection) || !day.id || !edits.can('dayPlan')) return [];
+  const last = view.days.length;
+  const remove = (): void | false => {
+    if (day.entries.filter((e) => e.itineraryId).length === 0) {
+      Alert.alert(tr('dayEdit.deleteDayConfirm', { n: day.number }), tr('dayEdit.laterDaysMoveUp'), [
+        { text: tr('common.cancel'), style: 'cancel' },
+        {
+          text: tr('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            if (await edits.deleteDay(day, null)) afterDelete();
+          },
+        },
+      ]);
+      return;
+    }
+    open(tr('dayEdit.whereShouldStopsGo'), [
+      {
+        label: tr('dayEdit.toIdeas'),
+        icon: 'addToPlan',
+        onPress: async () => {
+          if (await edits.deleteDay(day, null)) afterDelete();
+        },
+      },
+      ...dayChoices(
+        view.days.filter((d) => d.id),
+        async (target) => {
+          if (await edits.deleteDay(day, target)) afterDelete();
+        },
+        { except: day.key },
+      ),
+    ]);
+    return false;
+  };
+  return [
+    { label: tr('dayEdit.insertDayBefore'), icon: 'add', onPress: () => void edits.insertDay(day.number) },
+    { label: tr('dayEdit.insertDayAfter'), icon: 'add', onPress: () => void edits.insertDay(day.number + 1) },
+    { label: tr('dayEdit.duplicateDay'), icon: 'copy', onPress: () => void edits.duplicateDay(day) },
+    ...(day.number > 1
+      ? [
+          {
+            label: tr('dayEdit.dayEarlier'),
+            icon: 'up' as const,
+            onPress: () => void edits.moveDay(day, day.number - 1),
+          },
+        ]
+      : []),
+    ...(day.number < last
+      ? [
+          {
+            label: tr('dayEdit.dayLater'),
+            icon: 'down' as const,
+            onPress: () => void edits.moveDay(day, day.number + 1),
+          },
+        ]
+      : []),
+    ...(edits.can('logVisit') && day.entries.some((e) => e.kind === 'location')
+      ? [
+          {
+            label: tr('dayEdit.logDay'),
+            hint: tr('dayEdit.logDayHint'),
+            icon: 'visit' as const,
+            onPress: () => void edits.logDay(day),
+          },
+        ]
+      : []),
+    { label: tr('dayEdit.deleteDay'), icon: 'delete', destructive: true, onPress: remove },
   ];
 }
 

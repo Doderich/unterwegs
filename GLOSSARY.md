@@ -92,6 +92,19 @@ The day-by-day plan of a collection: the ordered itinerary items on each date.
 A reference that puts one location, lodging, transportation, note or checklist on a date of the itinerary at a position. Removing it takes the object off that day; the object stays in the collection.
 _Avoid_: Plan entry, entry
 
+**Trip-wide item**:
+An itinerary item of a v0.14 trip that belongs to the whole trip rather than to one day. Only notes and checklists can be trip-wide. German UI: Ganze Reise.
+
+**Ideas**:
+What a v0.14 trip holds but has not put on a day yet: itinerary items on no day, and objects of the collection without one. German UI: Ideen.
+_Avoid_: Backlog, unplanned
+
+**Optional stop**:
+An itinerary item of a v0.14 trip marked as one that may be skipped. Logging a day as visited leaves it out.
+
+**Folder**:
+A v0.14 collection that only groups places, without dates or days (`type: folder`); a collection with a day plan is a trip (`type: trip`). German UI: Ordner.
+
 **Itinerary day**:
 The title and description AdventureLog stores for one date of the itinerary.
 
