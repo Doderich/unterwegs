@@ -1158,6 +1158,14 @@
     "wikipediaHasNoImageOf": "Wikipedia hat kein Bild zu „{name}“.",
     "wikipediaTapImageAddIt": "Wikipedia: Bild antippen, um es hinzuzufügen"
   },
+  "wikipediaFill": {
+    "whichArticle": "Welcher Artikel?",
+    "searchAnotherName": "Unter anderem Namen suchen",
+    "searchWikipedia": "In Wikipedia suchen",
+    "photoAddedOnSave": "Foto aus „{title}“ kommt beim Sichern dazu",
+    "tapToLeaveOut": "Tippen, um es wegzulassen",
+    "photoNotAdded": "Foto aus Wikipedia nicht hinzugefügt"
+  },
   "world": {
     "allCountries": "Alle Länder",
     "allLocationsOnMap": "Alle Orte auf der Karte",
