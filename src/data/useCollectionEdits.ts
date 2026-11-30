@@ -51,7 +51,15 @@ import { readsAffectedBy } from './affected';
  * v0.14 day actions (insert, duplicate, move, delete a day, shift the dates) and placement changes, which move many
  * items at once on the server; `logVisit`: visits made from the plan.
  */
-const ONLINE_ONLY = new Set(['quickAdd', 'importImage', 'autoGenerateItinerary', 'dayPlan', 'logVisit']);
+const ONLINE_ONLY = new Set([
+  'quickAdd',
+  'importImage',
+  'autoGenerateItinerary',
+  'dayPlan',
+  'logVisit',
+  'dayActivity',
+  'replaceActivityFile',
+]);
 
 /**
  * Every edit of one collection's content, through one interface. Most go through the outbox (ADR 0016): saved on
@@ -320,6 +328,19 @@ export function useCollectionEdits(view: CollectionView | null) {
         saveChild('activity', visitId, activityId, input as unknown as Fields, (id) => ({ id, ...input }), {
           file: gpx && !activityId ? await keepForUpload(gpx) : undefined,
         }),
+      /** v0.14: a new recording file for an activity on a place's visit. */
+      replaceActivityFile: (activityId: string, file: UploadFile) =>
+        run(null, () => client.edit.replaceActivityFile(activityId, file)),
+      /** v0.14: create (`activityId` null) or update an activity on a day of the trip, optionally with a file. */
+      saveDayActivity: (dayId: string, activityId: string | null, input: ActivityInput, file?: UploadFile) =>
+        run(null, () =>
+          activityId
+            ? file
+              ? client.edit.replaceActivityFile(activityId, file, input)
+              : client.edit.updateActivity(activityId, input)
+            : client.edit.createDayActivity(dayId, input, file),
+        ),
+      deleteDayActivity: (activityId: string) => run(null, () => client.edit.deleteActivity(activityId)),
       deleteActivity: (activityId: string) =>
         queue({ type: 'deleteChild', collectionId, childKind: 'activity', childId: activityId }, true),
 

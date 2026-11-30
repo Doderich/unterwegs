@@ -49,6 +49,7 @@ import {
   regionSchema,
   collectionSchema,
   sharingSchema,
+  activityAnalysisSchema,
   jobSchema,
   commentSchema,
   commentThreadSchema,
@@ -506,6 +507,7 @@ export function createClient(
     fileField: string,
     file: UploadFile,
     schema: T,
+    method: 'POST' | 'PATCH' = 'POST',
   ): Promise<z.output<T>> {
     const p = normalizePath(path);
     const res = await uploadImpl(base + p, {
@@ -513,6 +515,7 @@ export function createClient(
       fieldName: fileField,
       fields,
       headers: { Accept: 'application/json', Origin: base, ...authHeaders(apiKey) },
+      method,
     });
     let data: unknown = null;
     try {
@@ -532,6 +535,12 @@ export function createClient(
   }
 
   const id = encodeURIComponent;
+  /** Form fields of a multipart write: filled ones only, as text. */
+  const formFields = (fields: object): Record<string, string> => {
+    const form: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form[k] = String(v);
+    return form;
+  };
 
   /** v0.14.0 and later (`current`) or older (`legacy`); see `generation.ts`. */
   const isCurrent = async () => (await apiGeneration(base, fetchImpl)) === 'current';
@@ -837,10 +846,26 @@ export function createClient(
       createActivity: (visitId: string, a: ActivityInput, gpx?: UploadFile) => {
         const fields = { ...a, visit: visitId };
         if (!gpx) return send('POST', '/api/activities', fields, activitySchema);
-        const form: Record<string, string> = {};
-        for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form[k] = String(v);
-        return upload('/api/activities', form, 'gpx_file', gpx, activitySchema);
+        return upload('/api/activities', formFields(fields), 'gpx_file', gpx, activitySchema);
       },
+      /**
+       * v0.14: an activity on a day of a trip (not on a place), optionally from a recording file (GPX, FIT, TCX, KML,
+       * KMZ). The server fills what the fields leave out from the file.
+       */
+      createDayActivity: (dayId: string, a: ActivityInput, file?: UploadFile) => {
+        const fields = { ...a, day: dayId };
+        if (!file) return send('POST', '/api/activities', fields, activitySchema);
+        return upload('/api/activities', formFields(fields), 'gpx_file', file, activitySchema);
+      },
+      /** v0.14: a new recording file for an activity; its other fields as given, the rest from the file. */
+      replaceActivityFile: (activityId: string, file: UploadFile, a: Partial<ActivityInput> = {}) =>
+        upload(`/api/activities/${id(activityId)}`, formFields(a), 'gpx_file', file, activitySchema, 'PATCH'),
+      /**
+       * v0.14: what a recording file holds (distance, times, elevation, heart rate, sport …), without saving it.
+       * 400 for a file that is no track.
+       */
+      analyzeActivityFile: (file: UploadFile) =>
+        upload('/api/activities/analyze', {}, 'file', file, activityAnalysisSchema),
       updateActivity: (activityId: string, a: Partial<ActivityInput>) =>
         send('PATCH', `/api/activities/${id(activityId)}`, a, activitySchema),
       deleteActivity: (activityId: string) => send('DELETE', `/api/activities/${id(activityId)}`),

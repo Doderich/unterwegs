@@ -734,3 +734,32 @@ export const jobSchema = z.object({
 });
 export type Job = z.infer<typeof jobSchema>;
 
+/**
+ * v0.14 `POST /api/activities/analyze`: what a recording file (GPX, FIT, TCX, KML, KMZ) holds. Distances and
+ * elevation in metres, durations as Django durations, speeds in m/s, `start_date` in UTC.
+ */
+export const activityAnalysisSchema = z.object({
+  values: z
+    .object({
+      name: optStr,
+      sport_type: optStr,
+      distance: optNum,
+      moving_time: optStr,
+      elapsed_time: optStr,
+      elevation_gain: optNum,
+      elevation_loss: optNum,
+      start_date: optStr,
+      average_speed: optNum,
+      max_speed: optNum,
+      average_heart_rate: optNum,
+      max_heart_rate: optNum,
+      calories: optNum,
+    })
+    .default({}),
+  format: optStr,
+  point_count: optNum,
+  has_timestamps: z.boolean().nullish(),
+  has_elevation: z.boolean().nullish(),
+  warnings: z.array(z.unknown()).nullish(),
+});
+export type ActivityAnalysis = z.infer<typeof activityAnalysisSchema>;

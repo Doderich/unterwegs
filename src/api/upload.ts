@@ -11,6 +11,8 @@ export type MultipartUpload = (
     fieldName: string;
     fields: Record<string, string>;
     headers: Record<string, string>;
+    /** POST unless said otherwise (v0.14 replaces an activity's track with PATCH). */
+    method?: 'POST' | 'PATCH';
   },
 ) => Promise<{ status: number; body: string }>;
 
@@ -19,9 +21,9 @@ export type MultipartUpload = (
  * global one since SDK 52's runtime) only takes Blob-like parts and rejects React Native's `{ uri, name, type }`
  * files with "Unsupported FormDataPart implementation".
  */
-export const nativeUpload: MultipartUpload = async (url, { file, fieldName, fields, headers }) => {
+export const nativeUpload: MultipartUpload = async (url, { file, fieldName, fields, headers, method = 'POST' }) => {
   const result = await new File(file.uri).upload(url, {
-    httpMethod: 'POST',
+    httpMethod: method,
     uploadType: UploadType.MULTIPART,
     fieldName,
     mimeType: file.type,

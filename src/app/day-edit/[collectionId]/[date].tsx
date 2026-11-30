@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { useCollectionView } from '@/data/queries';
-import { entryTitle } from '@/data/selectors';
+import { entryTitle, isDayPlan } from '@/data/selectors';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { tr } from '@/i18n';
 import { FormHost } from '@/ui/FormHost';
@@ -162,6 +162,17 @@ export default function DayEditScreen() {
               }>
               {tr('common.newConnection')}
             </ListItem>
+            {isDayPlan(view.collection) && day.id ? (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="walk" />}
+                supportingText={<Sub>{tr('dayEdit.activityOnDayHint')}</Sub>}
+                onPress={() =>
+                  router.push({ pathname: '/activity-edit/[collectionId]', params: { collectionId, dayId: day.id! } })
+                }>
+                {tr('dayEdit.newActivity')}
+              </ListItem>
+            ) : null}
             <ListItem
               colors={rt.listColors}
               leading={<RowIcon name="addToPlan" />}

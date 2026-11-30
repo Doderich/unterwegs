@@ -7,7 +7,9 @@
  *
  *   E2E_SERVER=https://… E2E_KEY_FILE=/path/to/key npx jest src/__e2e__/v014
  */
-import { readFileSync } from 'fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { createClient, normalizePath, type ApiClient } from '@/api/client';
 import { compatIssues } from '@/api/compat';
@@ -15,7 +17,7 @@ import type { Collection } from '@/api/schemas';
 import { waitForJob } from '@/data/jobs';
 import { buildCollectionView } from '@/data/selectors';
 
-import { nodeFetch } from './nodeFetch';
+import { nodeFetch, nodeUpload } from './nodeFetch';
 
 const server = process.env.E2E_SERVER;
 const keyFile = process.env.E2E_KEY_FILE;
@@ -29,9 +31,10 @@ run('v0.14 features against a real server', () => {
   let collectionId = '';
   const locations: string[] = [];
   const read = (): Promise<Collection> => client.getCollection(collectionId);
+  const read_ = read;
 
   beforeAll(async () => {
-    client = createClient({ serverUrl: server!, apiKey: readFileSync(keyFile!, 'utf8').trim() }, nodeFetch);
+    client = createClient({ serverUrl: server!, apiKey: readFileSync(keyFile!, 'utf8').trim() }, nodeFetch, nodeUpload);
     current = (await client.serverInfo()).generation === 'current';
     if (!current) return;
     const c = await client.edit.createCollection({
@@ -206,5 +209,66 @@ run('v0.14 features against a real server', () => {
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
     console.log(`trip book: ${done.filename}, ${bytes.length} bytes`);
+  });
+
+  it('fills in an activity from a recording file (#36)', async () => {
+    if (!current) return;
+    const dir = mkdtempSync(join(tmpdir(), 'unterwegs-e2e-'));
+    const at = (minute: number) => `2027-05-02T07:${String(minute).padStart(2, '0')}:00Z`;
+    const points = [
+      [35.0116, 135.7681, 50],
+      [35.0126, 135.7701, 62],
+      [35.0141, 135.7722, 80],
+      [35.0159, 135.7745, 95],
+    ];
+    const tcx = `<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Running"><Id>${at(0)}</Id><Lap StartTime="${at(0)}"><Track>${points
+      .map(
+        ([lat, lon, ele], i) =>
+          `<Trackpoint><Time>${at(i * 5)}</Time><Position><LatitudeDegrees>${lat}</LatitudeDegrees><LongitudeDegrees>${lon}</LongitudeDegrees></Position><AltitudeMeters>${ele}</AltitudeMeters><HeartRateBpm><Value>${120 + i * 10}</Value></HeartRateBpm></Trackpoint>`,
+      )
+      .join('')}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+    const path = join(dir, 'Morgenlauf.tcx');
+    writeFileSync(path, tcx);
+    const file = { uri: path, name: 'Morgenlauf.tcx', type: 'application/vnd.garmin.tcx+xml' };
+
+    const read = await client.edit.analyzeActivityFile(file);
+    expect(read.format).toBe('tcx');
+    expect(read.point_count).toBe(4);
+    expect(read.values.distance).toBeGreaterThan(0);
+    expect(read.values.average_heart_rate).toBeGreaterThan(0);
+
+    const day = (await read_()).itinerary_days[0];
+    const saved = await client.edit.createDayActivity(day.id, { name: 'Morgenlauf', sport_type: 'Run' }, file);
+    let c = await read_();
+    const onDay = c.day_activities.find((a) => a.id === saved.id);
+    expect(onDay).toMatchObject({ day: day.id, sport_type: 'Run' });
+    expect(onDay?.distance).toBeGreaterThan(0);
+    expect(
+      buildCollectionView(c)
+        .days.find((d) => d.id === day.id)
+        ?.activities.map((a) => a.id),
+    ).toEqual([saved.id]);
+
+    // A new recording replaces the track; the name stays as given.
+    const gpxPath = join(dir, 'Abend.gpx');
+    writeFileSync(
+      gpxPath,
+      `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points
+        .map(
+          ([lat, lon, ele], i) =>
+            `<trkpt lat="${lat}" lon="${lon}"><ele>${ele * 2}</ele><time>${at(i * 10)}</time></trkpt>`,
+        )
+        .join('')}</trkseg></trk></gpx>`,
+    );
+    await client.edit.replaceActivityFile(
+      saved.id,
+      { uri: gpxPath, name: 'Abend.gpx', type: 'application/gpx+xml' },
+      {
+        name: 'Morgenlauf (neu)',
+      },
+    );
+    c = await read_();
+    expect(c.day_activities.find((a) => a.id === saved.id)?.name).toBe('Morgenlauf (neu)');
+    await client.edit.deleteActivity(saved.id);
   });
 });

@@ -254,3 +254,10 @@ What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.
 
 - `POST /api/collections/{id}/pdf` with `{paper: a4|letter, photos, journal}` answers **202** with a job `{id, kind: collection_pdf, status, error, filename, download_url, expires_at}`. `GET /api/jobs/{id}` until `status` is `succeeded` (or `failed` / `cancelled`; queued → running took a few seconds on staging), then `GET /api/jobs/{id}/download` with the key. `download_url` ends with a slash (`/api/jobs/{id}/download/`, 308 to the form without). A small trip without photos was 38 KB.
 - `GET /api/collections/{id}/pdf` with the same options as query parameters still makes it in the request, as before.
+
+### Activities from a recording file (#36)
+
+- `POST /api/activities/analyze` (multipart, field `file`): reads a GPX, FIT, TCX, KML or KMZ file and answers `{values: {name, sport_type, distance, moving_time, elapsed_time, elevation_gain, …, average_heart_rate, max_heart_rate, calories, start_lat, …}, sources, format, point_count, has_timestamps, has_elevation, utc_offset_minutes, warnings, geojson}` without saving anything; 400 `activity.unreadable_track` otherwise. Checked with a four-point TCX: format `tcx`, distance and heart rate filled.
+- `POST /api/activities` (multipart, the file in `gpx_file` whatever its format) with exactly one of `visit`, `day` (a trip day's id) or `collection` (Ideas). The server converts the file to GPX and fills every field the request leaves out. `PATCH /api/activities/{id}` multipart replaces the file the same way; the fields sent win.
+- Day activities appear in the collection's `day_activities` with `day` and `day_index`.
+

@@ -35,12 +35,13 @@ type ListColors = ReturnType<typeof useListColors>;
 const km = (metres: number) => `${(metres / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} km`;
 
 /** An activity on a day itself (v0.14), e.g. a hike without one place. */
-function activityRow(a: Activity, colors: ListColors) {
+function activityRow(a: Activity, colors: ListColors, onPress?: () => void) {
   const sub = [a.sport_type, a.distance ? km(a.distance) : null].filter(Boolean).join(' · ');
   return (
     <ListItem
       key={`activity-${a.id}`}
       colors={colors}
+      onPress={onPress}
       leading={<RowIcon name="walk" />}
       supportingText={sub ? <Sub>{sub}</Sub> : undefined}>
       {a.name}
@@ -211,7 +212,19 @@ export default function DaysScreen() {
                 </FieldGroup.SectionHeader>
                 {[
                   day.entries.map((entry) => entryRow(rt, entry, view, day.date, undefined, day.number)),
-                  day.activities.map((a) => activityRow(a, listColors)),
+                  day.activities.map((a) =>
+                    activityRow(
+                      a,
+                      listColors,
+                      edits.canEdit && day.id
+                        ? () =>
+                            router.push({
+                              pathname: '/activity-edit/[collectionId]',
+                              params: { collectionId, dayId: day.id!, activityId: a.id },
+                            })
+                        : undefined,
+                    ),
+                  ),
                   day.trails.map((t) => trailRow(t, listColors)),
                   day.nightLodging &&
                   !day.entries.some((e) => e.kind === 'lodging' && e.lodging.id === day.nightLodging!.id)
