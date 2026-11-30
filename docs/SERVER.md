@@ -235,3 +235,10 @@ What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.
 - Day actions answer with the whole plan: `POST …/days` (`position`, 1-based; later days move up), `POST …/days/{id}/duplicate` (copy after it, stops included, `is_optional` kept), `POST …/days/{id}/move` (`position`), `DELETE …/days/{id}?destination=ideas` or `?destination=day&target_day=<id>` (400 `destination_required` when the day has stops and none is given). `POST …/itinerary/shift` with `days` (or `start_date`) moves a dated trip.
 - `POST …/itinerary-items/{id}/log-visit` makes one visit for the stop's day (200 when it already logged one); `POST …/days/{id}/log-visit` logs every non-optional place on the day.
 - `POST /api/collections` without dates and with `type: folder` makes a folder (no days).
+
+### Sharing (#33)
+
+- `GET /api/collections/{id}/sharing` (owner only, else 404): `members`, `invites`, `guest_links` (`id`, `token`, `role`, `label`, `expires_at`, `revoked_at`, `is_active`), `visibility`, `story_groups`, `comment_access`, `share_secret`, `allow_public_links`, `is_admin`. The app never persists it: guest tokens open the collection.
+- `PATCH /api/collections/{id}` takes `visibility` (`private`, `signed_in`, `unlisted`, `public`; the old `is_public` mirrors `public`) and `story_groups` (`place_details`, `costs`, `reservations`, `attachments`, `lodging_address`, `coordinates`, `gpx`, `note_text`, `checklist_text`; all off by default). The story opens at `/collections/{id}` on the website, unlisted ones with `?s=<share_secret>`, the preview with `?preview=story`.
+- `POST /api/collections/{id}/guest-links` with `role`, `label`, `expires_at` answers 201 with the sharing state; links open at `/collections/{id}?guest=<token>`. With `ALLOW_PUBLIC_ACCESS` off (the staging server) it is refused with 400 "Guest links are turned off on this server." (checked); creating and revoking a link is not yet verified live. `DELETE …/guest-links/{link_id}` revokes (204).
+- Notes have `is_private` (left out of the story). Users have `profile_visibility` (`private`, `signed_in`, `public`); `public_profile` mirrors `public`.

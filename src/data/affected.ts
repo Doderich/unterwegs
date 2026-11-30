@@ -34,7 +34,7 @@ export function readsAffectedBy(...touched: Touched[]): QueryKey[] {
         queryKeys.world.stats,
         queryKeys.calendar,
       ];
-    if (typeof t === 'object') return [queryKeys.collection(t.collection)];
+    if (typeof t === 'object') return [queryKeys.collection(t.collection), queryKeys.sharing(t.collection)];
     switch (t) {
       case 'collections':
         return [queryKeys.collections, queryKeys.invites, queryKeys.archived];

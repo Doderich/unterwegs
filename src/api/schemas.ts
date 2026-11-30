@@ -183,6 +183,8 @@ export const noteSchema = z.object({
   date: optStr,
   links: z.array(str).nullish(),
   is_public: z.boolean().nullish(),
+  /** v0.14: left out of the published story. */
+  is_private: z.boolean().nullish(),
   /** Compared before an offline edit is sent: changed meanwhile means someone else edited it. */
   updated_at: optStr,
 });
@@ -285,6 +287,10 @@ export const collectionSchema = collectionSummarySchema.extend({
   collaborators: lenientArray(collaboratorSchema, 'collaborators').default([]),
   /** v0.14 only; older servers let every member edit. */
   audience: audienceSchema.nullish(),
+  /** v0.14: who reads the published story: `private`, `signed_in`, `unlisted` (link with secret) or `public`. */
+  visibility: optStr,
+  /** v0.14: what story readers see, per group (`costs`, `reservations`, `note_text`, …). */
+  story_groups: z.record(z.string(), z.boolean()).nullish().catch(null),
   /** v0.14: `trip` (a day plan) or `folder` (places only, no dates). */
   type: optStr,
   day_count: optNum,
@@ -373,6 +379,8 @@ export const userSchema = z.object({
   last_name: optStr,
   email: optStr,
   public_profile: z.boolean().optional(),
+  /** v0.14: who sees the profile and can find the user to share with: `private`, `signed_in` or `public`. */
+  profile_visibility: optStr,
   is_staff: z.boolean().optional(),
   has_password: z.boolean().optional(),
   disable_password: z.boolean().optional(),
@@ -620,3 +628,29 @@ export type Category = z.infer<typeof categorySchema>;
 export type PlaceResult = z.infer<typeof placeResultSchema>;
 export type ReverseGeocode = z.infer<typeof reverseGeocodeSchema>;
 export type PublicUser = z.infer<typeof publicUserSchema>;
+
+/** v0.14: a link that opens a collection without an account (`?guest=<token>`), as editor or viewer. */
+export const guestLinkSchema = z.object({
+  id: str,
+  token: str,
+  role: optStr,
+  label: optStr,
+  expires_at: optStr,
+  revoked_at: optStr,
+  created_at: optStr,
+  is_active: z.boolean().nullish(),
+});
+export type GuestLink = z.infer<typeof guestLinkSchema>;
+
+/** v0.14, owner only: `GET /api/collections/{id}/sharing`. Holds guest tokens: never persisted. */
+export const sharingSchema = z.object({
+  guest_links: lenientArray(guestLinkSchema, 'guest_links').default([]),
+  visibility: optStr,
+  story_groups: z.record(z.string(), z.boolean()).nullish().catch(null),
+  comment_access: optStr,
+  share_secret: optStr,
+  allow_public_links: z.boolean().nullish(),
+  is_admin: z.boolean().nullish(),
+});
+export type Sharing = z.infer<typeof sharingSchema>;
+

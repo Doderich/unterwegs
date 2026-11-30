@@ -132,4 +132,40 @@ run('v0.14 features against a real server', () => {
       await client.edit.deleteCollection(folder.id);
     }
   });
+
+  it('shares through visibility, story options and guest links (#33)', async () => {
+    if (!current) return;
+    let sharing = await client.sharing(collectionId);
+    expect(sharing.visibility).toBe('private');
+    await client.edit.updateCollection(collectionId, {
+      visibility: 'signed_in',
+      story_groups: { ...sharing.story_groups, costs: true },
+    });
+    sharing = await client.sharing(collectionId);
+    expect(sharing).toMatchObject({ visibility: 'signed_in', story_groups: { costs: true } });
+    expect((await read()).visibility).toBe('signed_in');
+
+    const note = await client.edit.createNote({
+      name: 'Geheim',
+      content: 'x',
+      date: null,
+      links: [],
+      is_private: true,
+      collection: collectionId,
+    });
+    expect((await read()).notes.find((n) => n.id === note.id)?.is_private).toBe(true);
+
+    if (sharing.allow_public_links) {
+      sharing = await client.edit.createGuestLink(collectionId, { role: 'viewer', label: 'Familie' });
+      const link = sharing.guest_links.find((l) => l.label === 'Familie')!;
+      expect(link).toMatchObject({ role: 'viewer', is_active: true });
+      await client.edit.revokeGuestLink(collectionId, link.id);
+      expect((await client.sharing(collectionId)).guest_links.find((l) => l.id === link.id)?.is_active).toBe(false);
+    } else {
+      // Public access is off on this server: guest links are refused with the server's words.
+      await expect(client.edit.createGuestLink(collectionId, { role: 'viewer' })).rejects.toThrow(/turned off/);
+    }
+    const user = await client.getUser();
+    expect(['private', 'signed_in', 'public']).toContain(user.profile_visibility);
+  });
 });

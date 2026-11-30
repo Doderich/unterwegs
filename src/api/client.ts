@@ -48,6 +48,7 @@ import {
   pinSchema,
   regionSchema,
   collectionSchema,
+  sharingSchema,
   userSchema,
   visitSchema,
   visitedRegionSchema,
@@ -61,7 +62,30 @@ import {
 
 /** v0.14 collaborator roles: an editor changes the collection's items, a viewer only reads them. */
 export type CollaboratorRole = 'editor' | 'viewer';
-export type NoteInput = { name: string; content: string; date: string | null; links: string[]; is_public?: boolean };
+export type NoteInput = {
+  name: string;
+  content: string;
+  date: string | null;
+  links: string[];
+  is_public?: boolean;
+  /** v0.14: left out of the published story. */
+  is_private?: boolean;
+};
+/** v0.14: who reads a collection's published story. */
+export type StoryVisibility = 'private' | 'signed_in' | 'unlisted' | 'public';
+/** v0.14: the parts of the plan a story reader may see. */
+export const STORY_GROUPS = [
+  'place_details',
+  'costs',
+  'reservations',
+  'attachments',
+  'lodging_address',
+  'coordinates',
+  'gpx',
+  'note_text',
+  'checklist_text',
+] as const;
+export type StoryGroup = (typeof STORY_GROUPS)[number];
 /** A local file for a multipart upload (`upload.ts`). */
 export type UploadFile = { uri: string; name: string; type: string };
 /** Objects images and attachments can hang on. */
@@ -600,6 +624,7 @@ export function createClient(
             | 'first_name'
             | 'last_name'
             | 'public_profile'
+            | 'profile_visibility'
             | 'measurement_system'
             | 'default_currency'
             | 'date_format'
@@ -863,7 +888,14 @@ export function createClient(
        */
       updateCollection: async (
         collectionId: string,
-        c: Partial<CollectionInput> & { is_archived?: boolean; is_public?: boolean; primary_image_id?: string | null },
+        c: Partial<CollectionInput> & {
+          is_archived?: boolean;
+          is_public?: boolean;
+          primary_image_id?: string | null;
+          /** v0.14: replaces `is_public`. */
+          visibility?: StoryVisibility;
+          story_groups?: Partial<Record<StoryGroup, boolean>>;
+        },
         o?: WriteOptions,
       ) => send('PATCH', `/api/collections/${id(collectionId)}`, c, collectionSummarySchema, await conditional(o)),
       deleteCollection: (collectionId: string) => send('DELETE', `/api/collections/${id(collectionId)}`),
@@ -914,6 +946,17 @@ export function createClient(
             `/api/collections/${id(collectionId)}/invitation/decline`,
           ),
         ),
+      /**
+       * v0.14, owner only: a link that opens the collection without an account, until `expires_at` or revoked.
+       * Refused while the server has public access off. Answers with the sharing settings, the new link among them.
+       */
+      createGuestLink: (
+        collectionId: string,
+        link: { role: CollaboratorRole; label?: string; expires_at?: string | null },
+      ) => send('POST', `/api/collections/${id(collectionId)}/guest-links`, link, sharingSchema),
+      /** v0.14: the link stops working at once and stays listed as revoked. */
+      revokeGuestLink: (collectionId: string, linkId: string) =>
+        send('DELETE', `/api/collections/${id(collectionId)}/guest-links/${id(linkId)}`),
       leaveCollection: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/leave`),
       rateLocation: (locationId: string, rating: number | null) =>
         send('PATCH', `/api/locations/${id(locationId)}`, { rating }, locationSchema),
@@ -988,6 +1031,8 @@ export function createClient(
           imageSchema,
         ),
     },
+    /** v0.14, owner only: guest links, visibility and story settings. */
+    sharing: (collectionId: string) => get(`/api/collections/${id(collectionId)}/sharing`, sharingSchema),
     /** Categories with their usage count (the categories screen). */
     categoriesWithCount: () => get('/api/categories', z.array(categoryWithCountSchema)),
     archivedCollections: async () =>

@@ -4,6 +4,8 @@ export const queryKeys = {
   location: (id: string) => ['location', id] as const,
   collections: ['collections'] as const,
   collection: (id: string) => ['collection', id] as const,
+  /** v0.14 sharing settings of a collection (owner only; holds guest tokens, never persisted). */
+  sharing: (id: string) => ['sharing', id] as const,
   user: ['user'] as const,
   invites: ['invites'] as const,
   categories: ['categories'] as const,

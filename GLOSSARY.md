@@ -36,6 +36,13 @@ _Avoid_: Share request
 **Public collection**:
 A collection anyone with its link can read on the website without an account.
 
+**Travel story**:
+The read-only view of a v0.14 collection on the website for people outside it. Its visibility (private, everyone signed in, unlisted with a secret link, public) says who reads it; its story options say which parts of the plan they see. German UI: Reisebericht.
+_Avoid_: Public collection (on v0.14)
+
+**Guest link**:
+A v0.14 link that opens a collection without an account, as editor or viewer, until it expires or the owner revokes it. Only works when the server allows public access.
+
 **Archived collection**:
 A finished collection the owner has moved out of the main list; it can still be opened and restored.
 

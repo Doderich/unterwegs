@@ -1,20 +1,28 @@
 import { FieldGroup, Icon, ListItem } from '@expo/ui';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { Alert, Share } from 'react-native';
 
-import type { CollaboratorRole } from '@/api/client';
+import { STORY_GROUPS, type CollaboratorRole, type StoryGroup, type StoryVisibility } from '@/api/client';
+import type { GuestLink } from '@/api/schemas';
 import { useClient } from '@/auth/session';
-import { useCollectionView, usePublicUsers } from '@/data/queries';
+import { useCollectionView, usePublicUsers, useSharing } from '@/data/queries';
 import { isOwner } from '@/data/selectors';
 import { useCollectionsActions } from '@/data/useCollectionsActions';
 import { tr } from '@/i18n';
 import { useActionSheet } from '@/ui/ActionSheet';
 import { icons } from '@/ui/icons';
-import { RowIcon, useRowTheme } from '@/ui/rows';
+import { RowIcon, switchRow, useRowTheme } from '@/ui/rows';
 import { Sub } from '@/ui/Sub';
 import { useColors } from '@/ui/theme';
 import { Text } from '@/ui/Text';
 import { Host } from '@/ui/Host';
+import { formatDateTime } from '@/time/tz';
+
+const VISIBILITIES: StoryVisibility[] = ['private', 'signed_in', 'unlisted', 'public'];
+
+/** Days a new guest link works; null: until revoked. */
+const EXPIRIES: (number | null)[] = [null, 7, 30];
 
 const fullName = (u: { username: string; first_name?: string | null; last_name?: string | null }) =>
   [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username;
@@ -32,9 +40,12 @@ export default function CollectionShareScreen() {
   const colors = useColors();
   const sheet = useActionSheet(rt);
   const client = useClient();
-  if (!view) return null;
-  const collection = view.collection;
-  if (!isOwner(collection)) return null;
+  const collection = view?.collection;
+  const owner = !!collection && isOwner(collection);
+  // v0.14 replaces the public switch with a story visibility, story options and guest links.
+  const v014 = collection?.visibility != null;
+  const sharing = useSharing(collectionId, owner && v014 && actions.online);
+  if (!view || !collection || !owner) return null;
 
   const publicLink = `${client.baseUrl}/collections/${encodeURIComponent(collectionId)}`;
   const members = collection.collaborators.filter((c) => !c.is_owner);
@@ -111,6 +122,213 @@ export default function CollectionShareScreen() {
         ])
       : remove(uuid, name);
 
+  const settings = sharing.data;
+  const visibility = (settings?.visibility ?? collection.visibility ?? 'private') as StoryVisibility;
+  const publicLinks = !!settings?.allow_public_links;
+  const groups = Object.fromEntries(
+    STORY_GROUPS.map((g) => [g, !!(settings?.story_groups ?? collection.story_groups)?.[g]]),
+  ) as Record<StoryGroup, boolean>;
+  const page = `${client.baseUrl}/collections/${encodeURIComponent(collectionId)}`;
+  const storyLink =
+    visibility === 'unlisted' && settings?.share_secret
+      ? `${page}?s=${encodeURIComponent(settings.share_secret)}`
+      : page;
+  const guestLink = (link: GuestLink) => `${page}?guest=${encodeURIComponent(link.token)}`;
+  const activeLinks = (settings?.guest_links ?? []).filter((l) => l.is_active);
+  const openPage = async (url: string) => {
+    try {
+      await WebBrowser.openBrowserAsync(url);
+    } catch {
+      Alert.alert(tr('common.notAvailable'), tr('account.couldNotOpenWebsite'));
+    }
+  };
+
+  const newGuestLink = (role: CollaboratorRole) =>
+    sheet.open(tr('collectionShare.howLongShouldLinkWork'), [
+      ...EXPIRIES.map((days) => ({
+        label: days ? tr('collectionShare.forDays', { count: days }) : tr('collectionShare.untilRevoked'),
+        onPress: async () => {
+          const expires = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
+          const label = role === 'viewer' ? tr('collectionShare.guestsViewing') : tr('collectionShare.guestsEditing');
+          const result = await actions.createGuestLink(collectionId, role, label, expires);
+          // The newest active link is the one just made: offer to send it at once.
+          const made = result?.guest_links
+            .filter((l) => l.is_active)
+            .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0];
+          if (made) void Share.share({ message: guestLink(made), url: guestLink(made) });
+        },
+      })),
+    ]);
+
+  const guestLinkActions = (link: GuestLink) =>
+    sheet.open(link.label || tr('collectionShare.guestLink'), [
+      {
+        label: tr('collectionShare.sendLink'),
+        icon: 'share',
+        onPress: () => void Share.share({ message: guestLink(link), url: guestLink(link) }),
+      },
+      {
+        label: tr('collectionShare.revokeLink'),
+        hint: tr('collectionShare.revokeLinkHint'),
+        icon: 'delete',
+        destructive: true,
+        onPress: () =>
+          Alert.alert(tr('collectionShare.revokeLinkConfirm'), tr('collectionShare.revokeLinkHint'), [
+            { text: tr('common.cancel'), style: 'cancel' },
+            {
+              text: tr('collectionShare.revokeLink'),
+              style: 'destructive',
+              onPress: () => void actions.revokeGuestLink(collectionId, link.id),
+            },
+          ]),
+      },
+    ]);
+
+  const visibilityText = (v: StoryVisibility) =>
+    ({
+      private: tr('collectionShare.visibilityPrivate'),
+      signed_in: tr('collectionShare.visibilitySignedIn'),
+      unlisted: tr('collectionShare.visibilityUnlisted'),
+      public: tr('collectionShare.visibilityPublic'),
+    })[v];
+  const visibilityHint = (v: StoryVisibility) =>
+    ({
+      private: tr('collectionShare.visibilityPrivateHint'),
+      signed_in: tr('collectionShare.visibilitySignedInHint'),
+      unlisted: tr('collectionShare.visibilityUnlistedHint'),
+      public: tr('collectionShare.visibilityPublicHint'),
+    })[v];
+  const groupText = (g: StoryGroup) =>
+    ({
+      place_details: tr('collectionShare.storyPlaceDetails'),
+      costs: tr('collectionShare.storyCosts'),
+      reservations: tr('collectionShare.storyReservations'),
+      attachments: tr('collectionShare.storyAttachments'),
+      lodging_address: tr('collectionShare.storyLodgingAddress'),
+      coordinates: tr('collectionShare.storyCoordinates'),
+      gpx: tr('collectionShare.storyGpx'),
+      note_text: tr('collectionShare.storyNoteText'),
+      checklist_text: tr('collectionShare.storyChecklistText'),
+    })[g];
+
+  const storySections = (
+    <>
+      <FieldGroup.Section title={tr('collectionShare.story')}>
+        {VISIBILITIES.map((v) => {
+          const allowed = v === 'private' || v === 'signed_in' || v === visibility || publicLinks;
+          return (
+            <ListItem
+              key={v}
+              colors={rt.listColors}
+              supportingText={<Sub>{visibilityHint(v)}</Sub>}
+              trailing={
+                <Icon
+                  name={icons[visibility === v ? 'checked' : 'unchecked']}
+                  size={22}
+                  color={visibility === v ? colors.tint : colors.secondary}
+                />
+              }
+              onPress={
+                actions.online && allowed && v !== visibility
+                  ? () => void actions.setVisibility(collectionId, v)
+                  : undefined
+              }>
+              {visibilityText(v)}
+            </ListItem>
+          );
+        })}
+        {visibility !== 'private' ? (
+          <ListItem
+            colors={rt.listColors}
+            leading={<RowIcon name="share" />}
+            supportingText={<Sub>{storyLink.replace(/^https?:\/\//, '')}</Sub>}
+            onPress={() => void Share.share({ message: storyLink, url: storyLink })}>
+            {tr('collectionShare.shareStoryLink')}
+          </ListItem>
+        ) : null}
+        {actions.online ? (
+          <ListItem
+            colors={rt.listColors}
+            leading={<RowIcon name="external" />}
+            onPress={() => void openPage(`${page}?preview=story`)}>
+            {tr('collectionShare.previewStory')}
+          </ListItem>
+        ) : null}
+        <FieldGroup.SectionFooter>
+          <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
+            {settings && !publicLinks ? tr('collectionShare.publicLinksOff') : tr('collectionShare.storyHint')}
+          </Text>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+
+      {actions.online && settings ? (
+        <FieldGroup.Section title={tr('collectionShare.whatReadersSee')}>
+          {STORY_GROUPS.map((g) =>
+            switchRow(rt, {
+              label: groupText(g),
+              value: groups[g],
+              onChange: (on) => void actions.setStoryGroups(collectionId, { ...groups, [g]: on }),
+            }),
+          )}
+          <FieldGroup.SectionFooter>
+            <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
+              {tr('collectionShare.whatReadersSeeHint')}
+            </Text>
+          </FieldGroup.SectionFooter>
+        </FieldGroup.Section>
+      ) : null}
+
+      {actions.online && settings ? (
+        <FieldGroup.Section title={tr('collectionShare.guestLinks')}>
+          {activeLinks.map((link) => (
+            <ListItem
+              key={link.id}
+              colors={rt.listColors}
+              leading={<RowIcon name="link" />}
+              supportingText={
+                <Sub>
+                  {[
+                    roleText(link.role),
+                    link.expires_at
+                      ? tr('collectionShare.validUntil', { date: formatDateTime(link.expires_at, view.timeZone) })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Sub>
+              }
+              onPress={() => guestLinkActions(link)}>
+              {link.label || tr('collectionShare.guestLink')}
+            </ListItem>
+          ))}
+          {publicLinks ? (
+            <>
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="add" />}
+                supportingText={<Sub>{tr('collectionShare.viewerHint')}</Sub>}
+                onPress={() => newGuestLink('viewer')}>
+                {tr('collectionShare.newViewingLink')}
+              </ListItem>
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="add" />}
+                supportingText={<Sub>{tr('collectionShare.editorHint')}</Sub>}
+                onPress={() => newGuestLink('editor')}>
+                {tr('collectionShare.newEditingLink')}
+              </ListItem>
+            </>
+          ) : null}
+          <FieldGroup.SectionFooter>
+            <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
+              {publicLinks ? tr('collectionShare.guestLinksHint') : tr('collectionShare.guestLinksOff')}
+            </Text>
+          </FieldGroup.SectionFooter>
+        </FieldGroup.Section>
+      ) : null}
+    </>
+  );
+
   return (
     <>
       <Stack.Screen options={{ title: tr('common.share') }} />
@@ -160,31 +378,36 @@ export default function CollectionShareScreen() {
             </FieldGroup.Section>
           ) : null}
 
-          <FieldGroup.Section title={tr('common.visibility')}>
-            <ListItem
-              colors={rt.listColors}
-              leading={<RowIcon name="world" />}
-              supportingText={<Sub>{tr('collectionShare.anyoneWithLinkCanSee')}</Sub>}
-              trailing={
-                <Icon
-                  name={icons[collection.is_public ? 'checked' : 'unchecked']}
-                  size={22}
-                  color={collection.is_public ? colors.tint : colors.secondary}
-                />
-              }
-              onPress={actions.online ? () => void actions.setPublic(collectionId, !collection.is_public) : undefined}>
-              {tr('common.public')}
-            </ListItem>
-            {collection.is_public ? (
+          {v014 ? storySections : null}
+          {v014 ? null : (
+            <FieldGroup.Section title={tr('common.visibility')}>
               <ListItem
                 colors={rt.listColors}
-                leading={<RowIcon name="share" />}
-                supportingText={<Sub>{publicLink.replace(/^https?:\/\//, '')}</Sub>}
-                onPress={() => void Share.share({ message: publicLink, url: publicLink })}>
-                {tr('collectionShare.shareLink')}
+                leading={<RowIcon name="world" />}
+                supportingText={<Sub>{tr('collectionShare.anyoneWithLinkCanSee')}</Sub>}
+                trailing={
+                  <Icon
+                    name={icons[collection.is_public ? 'checked' : 'unchecked']}
+                    size={22}
+                    color={collection.is_public ? colors.tint : colors.secondary}
+                  />
+                }
+                onPress={
+                  actions.online ? () => void actions.setPublic(collectionId, !collection.is_public) : undefined
+                }>
+                {tr('common.public')}
               </ListItem>
-            ) : null}
-          </FieldGroup.Section>
+              {collection.is_public ? (
+                <ListItem
+                  colors={rt.listColors}
+                  leading={<RowIcon name="share" />}
+                  supportingText={<Sub>{publicLink.replace(/^https?:\/\//, '')}</Sub>}
+                  onPress={() => void Share.share({ message: publicLink, url: publicLink })}>
+                  {tr('collectionShare.shareLink')}
+                </ListItem>
+              ) : null}
+            </FieldGroup.Section>
+          )}
         </FieldGroup>
       </Host>
       {sheet.sheet}

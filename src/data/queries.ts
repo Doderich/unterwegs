@@ -53,6 +53,20 @@ export function useServerInfo() {
   return useQuery({ queryKey: queryKeys.serverInfo(client.baseUrl), queryFn: () => client.serverInfo() });
 }
 
+/**
+ * v0.14, owner only: guest links, visibility and story settings of a collection. Online only and never persisted:
+ * guest tokens open the collection without an account.
+ */
+export function useSharing(collectionId: string, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.sharing(collectionId),
+    queryFn: () => client.sharing(collectionId),
+    enabled,
+    meta: { persist: false },
+  });
+}
+
 /** The server has the v0.14 API (roles, the motorcycle type, …). False until known. */
 export function useCurrentApi(): boolean {
   return useServerInfo().data?.generation === 'current';
