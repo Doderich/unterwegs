@@ -1,0 +1,21 @@
+docs/research/adventurelog-0.14-compat.md
+  s_862a8a870160b0::t_199026baeac474 22
+docs/ROADMAP.md
+  s_862a8a870160b0::t_199026baeac474 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65882c984027fa11452b49b5dc0d83a5b04bb69b",
+  "prompts": {},
+  "sessions": {
+    "s_862a8a870160b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c258958-5a3e-40e9-96ba-a3c4b091de12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
