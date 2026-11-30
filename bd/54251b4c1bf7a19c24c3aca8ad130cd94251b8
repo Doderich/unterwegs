@@ -1,0 +1,44 @@
+site/de/privacy.html
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 21,127-131
+src/api/wikipedia.ts
+  s_dabee5070ffd60::t_21b1f92bbe09c4 16,29,85-86,106-108,114
+  s_dabee5070ffd60::t_3555f90a260245 1-15,17-28,30-50,52,64-84,87-105,109-113,115-147
+  s_dabee5070ffd60::t_71bb9e6073c21f 51,53-63
+docs/FEATURES.md
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 68-76
+src/app/location-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 14-16,23,32,82,84,160,167-183,185-186,188,307-308,311
+src/i18n/locales/de.json
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 1161-1168
+src/i18n/locales/en.json
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 1161-1168
+site/en/privacy.html
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 21,119-123
+src/api/__tests__/wikipedia.test.ts
+  s_dabee5070ffd60::t_71bb9e6073c21f 31-40
+  s_dabee5070ffd60::t_f8058beef9c1ed 1-30,41-113
+src/i18n/locales/ja.json
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 1133-1140
+src/screens/PlaceEditor.tsx
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 15-16,31,67-68,74-75,124,148-165,205,207,318-319,322-324,373
+src/ui/wikipediaFill.tsx
+  s_dabee5070ffd60::t_4880b555da220e 1-138
+site/ja/privacy.html
+  s_dabee5070ffd60::t_c2e0785a2e3ca8 21,117-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd54251b4c1bf7a19c24c3aca8ad130cd94251b8",
+  "prompts": {},
+  "sessions": {
+    "s_dabee5070ffd60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c9057b2-8c00-45d3-853a-a11f1efe9701",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
