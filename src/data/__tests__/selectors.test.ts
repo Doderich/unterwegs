@@ -251,3 +251,31 @@ describe('form helpers', () => {
     expect(changedFields({ tags: ['a'] }, { tags: [] })).toEqual({ tags: [] });
   });
 });
+
+describe('roles (v0.14)', () => {
+  const { canEditCollection, isMember, isOwner } = jest.requireActual('../selectors') as typeof import('../selectors');
+  const audience = (role: string, can_edit: boolean) => ({
+    role,
+    can_edit,
+    is_owner: role === 'owner',
+    is_member: true,
+    is_guest: false,
+  });
+
+  it('lets a viewer read but not edit', () => {
+    const viewer = { ...collection, audience: audience('viewer', false) };
+    expect(isMember(viewer)).toBe(true);
+    expect(canEditCollection(viewer)).toBe(false);
+    expect(isOwner(viewer)).toBe(false);
+  });
+
+  it('lets editors and the owner edit', () => {
+    expect(canEditCollection({ ...collection, audience: audience('editor', true) })).toBe(true);
+    expect(isOwner({ ...collection, audience: audience('owner', true) })).toBe(true);
+  });
+
+  it('lets every member edit on servers without roles', () => {
+    expect(collection.audience ?? null).toBeNull();
+    expect(canEditCollection(collection)).toBe(isMember(collection));
+  });
+});

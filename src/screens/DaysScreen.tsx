@@ -49,7 +49,7 @@ export default function DaysScreen() {
               onPress: () => {
                 sheet.open(
                   tr('common.whichDayConfirm'),
-                  dayChoices(view.days, (d) => edits.addToDay(d.date, u.kind, u.id)),
+                  dayChoices(view.days, (d) => edits.addToDay(d.key, u.kind, u.id)),
                 );
                 return false as const;
               },
@@ -95,7 +95,7 @@ export default function DaysScreen() {
           ) : null}
           {view.days.map((day) =>
             photoSection(
-              { key: day.date },
+              { key: day.key },
               <>
                 <FieldGroup.SectionHeader>
                   {/* Sentence case and a size up from the default section label, so a day reads as a heading. */}

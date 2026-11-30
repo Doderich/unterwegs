@@ -1,13 +1,6 @@
 import { Alert } from 'react-native';
 
-import {
-  entryObjectId,
-  entryTitle,
-  unscheduled,
-  type CollectionView,
-  type Day,
-  type DayEntry,
-} from '@/data/selectors';
+import { entryObjectId, entryTitle, unscheduled, type CollectionView, type Day, type DayEntry } from '@/data/selectors';
 import type { CollectionEdits } from '@/data/useCollectionEdits';
 import { transportTitle } from '@/data/transportName';
 import { tr } from '@/i18n';
@@ -17,25 +10,29 @@ import type { SheetAction } from './ActionSheet';
 import { openEntryDetail, openNote } from './entries';
 import { transportIcon } from './icons';
 
-/** `Day 3 · Thu, 05.11.`, and ` · Today` when this Day is today. */
-export function dayLabel(day: { number: number; date: string }, options?: { today?: boolean }): string {
-  const label = `${tr('common.dayN', { n: day.number })} · ${formatDayLabel(day.date)}`;
+/** `Day 3 · Thu, 05.11.` (just `Day 3` for a Day without a date), and ` · Today` when this Day is today. */
+export function dayLabel(day: { number: number; date: string | null }, options?: { today?: boolean }): string {
+  const n = tr('common.dayN', { n: day.number });
+  const label = day.date ? `${n} · ${formatDayLabel(day.date)}` : n;
   return options?.today ? `${label} · ${tr('common.today')}` : label;
 }
 
 /** The Days heading: day label, today, then the Day's own name. */
-export function dayHeading(day: { number: number; date: string; name: string | null }, isToday: boolean): string {
+export function dayHeading(
+  day: { number: number; date: string | null; name: string | null },
+  isToday: boolean,
+): string {
   return [dayLabel(day), isToday ? tr('common.today') : null, day.name].filter(Boolean).join(' · ');
 }
 
 /** One sheet row per Day. `except` drops the Day something is already on. The Day name is the hint. */
-export function dayChoices<T extends { number: number; date: string; name: string | null }>(
+export function dayChoices<T extends { key: string; number: number; date: string | null; name: string | null }>(
   days: T[],
   onPick: (day: T) => void,
   options?: { except?: string },
 ): SheetAction[] {
   return days
-    .filter((d) => d.date !== options?.except)
+    .filter((d) => d.key !== options?.except)
     .map((d) => ({
       label: dayLabel(d),
       hint: d.name ?? undefined,
@@ -71,7 +68,7 @@ export function entryActions(
             label: tr('dayEdit.addPlan'),
             hint: tr('dayEdit.onlyShownHereBecauseOf'),
             icon: 'addToPlan',
-            onPress: () => edits.addToDay(day.date, entry.kind, entryObjectId(entry)),
+            onPress: () => edits.addToDay(day.key, entry.kind, entryObjectId(entry)),
           }
         : {
             label: tr('dayEdit.placedInPlanByTimes'),
@@ -100,7 +97,7 @@ export function entryActions(
       onPress: () => {
         open(
           tr('common.whichDayConfirm'),
-          dayChoices(view.days, (d) => edits.moveEntryToDay(d, entry), { except: day.date }),
+          dayChoices(view.days, (d) => edits.moveEntryToDay(d, entry), { except: day.key }),
         );
         return false;
       },
@@ -123,7 +120,7 @@ export function entryActions(
 export function addActions(view: CollectionView, day: Day, edits: CollectionEdits): SheetAction[] {
   const onDay = new Set(day.entries.map(entryObjectId));
   const t = view.collection;
-  const add = (kind: DayEntry['kind'], id: string) => () => edits.addToDay(day.date, kind, id);
+  const add = (kind: DayEntry['kind'], id: string) => () => edits.addToDay(day.key, kind, id);
   const open = unscheduled(view);
   const openIds = new Set(open.map((u) => u.id));
   const firstOpen: SheetAction[] = open.map((u) => ({

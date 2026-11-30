@@ -2,6 +2,7 @@ import type { Visit } from '@/api/schemas';
 import { tr } from '@/i18n';
 import { formatDayLabel, visitTime } from '@/time/tz';
 
+import { compareDayKeys } from './dayKey';
 import type { CollectionView, Day } from './selectors';
 
 /** The website's placeholder for a Visit it creates from the itinerary. Never shown, never written back. */
@@ -14,7 +15,10 @@ export function shownVisitNote(notes: string | null | undefined): string | null 
 }
 
 export type ScheduleRow = {
-  date: string;
+  /** The day's key (`dayKey.ts`); a Visit's date when it is on no Day. */
+  key: string;
+  /** Null for a Day without a date. */
+  date: string | null;
   label: string;
   value: string;
   offItinerary: boolean;
@@ -28,10 +32,11 @@ export type ScheduleRow = {
 export function locationSchedule(view: CollectionView, plannedDays: Day[], visits: Visit[]): ScheduleRow[] {
   const rows = new Map<string, ScheduleRow>();
   for (const d of plannedDays) {
-    rows.set(d.date, {
+    rows.set(d.key, {
+      key: d.key,
       date: d.date,
       label: tr('common.dayN', { n: d.number }),
-      value: [formatDayLabel(d.date), d.name].filter(Boolean).join(' · '),
+      value: [d.date ? formatDayLabel(d.date) : null, d.name].filter(Boolean).join(' · '),
       offItinerary: false,
       visitId: null,
     });
@@ -44,7 +49,8 @@ export function locationSchedule(view: CollectionView, plannedDays: Day[], visit
     const when = [formatDayLabel(t.date), t.endDate ? `– ${formatDayLabel(t.endDate)}` : null, t.time]
       .filter(Boolean)
       .join(' ');
-    rows.set(t.date, {
+    rows.set(day?.key ?? t.date, {
+      key: day?.key ?? t.date,
       date: t.date,
       label: [day ? tr('common.dayN', { n: day.number }) : tr('common.visit'), note].filter(Boolean).join(' · '),
       value: [when, day?.name].filter(Boolean).join(' · '),
@@ -52,5 +58,5 @@ export function locationSchedule(view: CollectionView, plannedDays: Day[], visit
       visitId: v.id,
     });
   }
-  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return [...rows.values()].sort((a, b) => compareDayKeys(a.key, b.key));
 }

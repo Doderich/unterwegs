@@ -21,7 +21,8 @@ import { useColors, useReduceMotion } from './theme';
 import { useTopTabBarInset } from './topTabBar';
 
 type DayNavProps = {
-  dates: string[];
+  /** `key` as in `dayKey.ts`; `date` is null for a day of a trip planned by number of days. */
+  days: { key: string; date: string | null }[];
   index: number;
   /** The actual current date (may not be the selected one). */
   today: string;
@@ -44,8 +45,9 @@ function useTopInset(): number {
   return Platform.OS === 'ios' ? header : 0;
 }
 
-function dayLabel(date: string, number: number, total: number, isToday: boolean) {
-  return `${formatLongDay(date)}, ${tr('common.dayNOfTotal', { n: number, total })}${isToday ? `, ${tr('common.today')}` : ''}`;
+function dayLabel(date: string | null, number: number, total: number, isToday: boolean) {
+  const of = tr('common.dayNOfTotal', { n: number, total });
+  return `${date ? `${formatLongDay(date)}, ${of}` : of}${isToday ? `, ${tr('common.today')}` : ''}`;
 }
 
 /**
@@ -53,7 +55,7 @@ function dayLabel(date: string, number: number, total: number, isToday: boolean)
  * in the accent; the actual current day keeps an accent dot, so "selected" and "today" read apart.
  */
 export function DayStrip({
-  dates,
+  days,
   index,
   today,
   onSelect,
@@ -86,19 +88,20 @@ export function DayStrip({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.strip}
         accessibilityRole="tablist">
-        {dates.map((date, i) => {
+        {days.map(({ key, date }, i) => {
           const selected = i === index;
           const isToday = date === today;
-          const p = dayChipParts(date);
+          // Without a date the chip shows the day's number.
+          const p = date ? dayChipParts(date) : { weekday: tr('dayNav.day'), day: String(i + 1), month: '' };
           const fg = selected ? onTint : colors.text;
           return (
             <Pressable
-              key={date}
+              key={key}
               onLayout={(e) => (offsets.current[i] = e.nativeEvent.layout.x)}
               onPress={() => onSelect(i)}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              accessibilityLabel={dayLabel(date, i + 1, dates.length, isToday)}
+              accessibilityLabel={dayLabel(date, i + 1, days.length, isToday)}
               style={({ pressed }) => [
                 styles.chip,
                 { backgroundColor: selected ? colors.tint : colors.card, opacity: pressed ? 0.7 : 1 },

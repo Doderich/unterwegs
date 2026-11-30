@@ -44,6 +44,20 @@ export function mainQueryOptions(client: ApiClient) {
   };
 }
 
+/**
+ * The server's API generation and version (`src/api/generation.ts`), for features only newer servers have. Kept
+ * with the offline copy; legacy until known.
+ */
+export function useServerInfo() {
+  const client = useClient();
+  return useQuery({ queryKey: queryKeys.serverInfo(client.baseUrl), queryFn: () => client.serverInfo() });
+}
+
+/** The server has the v0.14 API (roles, the motorcycle type, …). False until known. */
+export function useCurrentApi(): boolean {
+  return useServerInfo().data?.generation === 'current';
+}
+
 export function useCollections() {
   const client = useClient();
   return useQuery(mainQueryOptions(client).collections);

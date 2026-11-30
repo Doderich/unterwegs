@@ -21,10 +21,11 @@ export type DayMapPoint = MapPoint & {
   dayNumber: number | null;
 };
 
-export type DayMapDay = { date: string; number: number; nightLodgingId: string | null };
+/** `key`: the day's key (`dayKey.ts`), as in `MapPoint.dates`. */
+export type DayMapDay = { key: string; number: number; nightLodgingId: string | null };
 
 export function dayMapPoints(points: MapPoint[], days: DayMapDay[], selected: string): DayMapPoint[] {
-  const numberOf = new Map(days.map((d) => [d.date, d.number]));
+  const numberOf = new Map(days.map((d) => [d.key, d.number]));
   const firstDay = (p: MapPoint) =>
     p.dates.reduce<number | null>((min, date) => {
       const n = numberOf.get(date);
@@ -37,7 +38,7 @@ export function dayMapPoints(points: MapPoint[], days: DayMapDay[], selected: st
       return { ...p, dayNumber, role: dayNumber === null && p.kind === 'location' ? 'open' : 'planned' };
     });
 
-  const index = days.findIndex((d) => d.date === selected);
+  const index = days.findIndex((d) => d.key === selected);
   if (index < 0) return [];
   const day = days[index];
   const lastNight = days[index - 1]?.nightLodgingId ?? null;

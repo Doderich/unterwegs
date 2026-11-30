@@ -4,7 +4,8 @@ import { Alert, Platform } from 'react-native';
 
 import { useCollectionContext } from '@/data/CollectionContext';
 import { collectionCreation } from '@/data/collectionCreation';
-import { isMember, isOwner, viewToday } from '@/data/selectors';
+import { keyDate } from '@/data/dayKey';
+import { canEditCollection, isMember, isOwner, viewToday } from '@/data/selectors';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { useCollectionsActions } from '@/data/useCollectionsActions';
 import { tr } from '@/i18n';
@@ -153,7 +154,7 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
   const today = viewToday(view).date;
   const creation = collectionCreation(
     planTab(segments.at(-1)) && planMode === 'overview' ? 'days' : planTab(segments.at(-1)) ? 'index' : segments.at(-1),
-    view.days.map((d) => d.date),
+    view.days.map((d) => d.key),
     selectedDay,
     today,
   );
@@ -174,8 +175,11 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
     }
   };
 
+  /** `day`: the day's key (`dayKey.ts`). Stays and connections take only its date, to preset their times. */
   const creationActions = (day?: string) => {
     const params = { collectionId, ...(day ? { day } : {}) };
+    const date = day ? keyDate(day) : null;
+    const timedParams = { collectionId, ...(date ? { day: date } : {}) };
     return [
       ...(creation.kinds.includes('location')
         ? [
@@ -192,7 +196,7 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
             <Stack.Toolbar.MenuAction
               key="lodging"
               icon={toolbarIcon('lodging') as never}
-              onPress={() => router.push({ pathname: '/lodging-edit/[collectionId]', params })}>
+              onPress={() => router.push({ pathname: '/lodging-edit/[collectionId]', params: timedParams })}>
               {tr('common.newStay')}
             </Stack.Toolbar.MenuAction>,
           ]
@@ -202,7 +206,7 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
             <Stack.Toolbar.MenuAction
               key="transportation"
               icon={toolbarIcon('train') as never}
-              onPress={() => router.push({ pathname: '/transport-edit/[collectionId]', params })}>
+              onPress={() => router.push({ pathname: '/transport-edit/[collectionId]', params: timedParams })}>
               {tr('common.newConnection')}
             </Stack.Toolbar.MenuAction>,
           ]
@@ -267,18 +271,21 @@ function CollectionTitle({ fallback, onSearch, onSearchActive, searchActive, sea
             onPress={() => onSearchActive(true)}
           />
         ) : null}
-        <Stack.Toolbar.Menu
-          icon={toolbarIcon('add') as never}
-          accessibilityLabel={tr('dayEdit.add')}
-          disabled={creating}>
-          {creation.chooseDay
-            ? view.days.map((day) => (
-                <Stack.Toolbar.Menu key={day.date} title={dayLabel(day)}>
-                  {creationActions(day.date)}
-                </Stack.Toolbar.Menu>
-              ))
-            : creationActions(creation.day)}
-        </Stack.Toolbar.Menu>
+        {/* Viewers (v0.14) read the plan but can't add to it. */}
+        {canEditCollection(view.collection) ? (
+          <Stack.Toolbar.Menu
+            icon={toolbarIcon('add') as never}
+            accessibilityLabel={tr('dayEdit.add')}
+            disabled={creating}>
+            {creation.chooseDay
+              ? view.days.map((day) => (
+                  <Stack.Toolbar.Menu key={day.key} title={dayLabel(day)}>
+                    {creationActions(day.key)}
+                  </Stack.Toolbar.Menu>
+                ))
+              : creationActions(creation.day)}
+          </Stack.Toolbar.Menu>
+        ) : null}
         {actions.online ? (
           <Stack.Toolbar.Menu icon={toolbarIcon('more') as never} accessibilityLabel={tr('collection.tripMenu')}>
             {owner ? (

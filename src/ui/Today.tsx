@@ -2,13 +2,13 @@ import { Column, FieldGroup, ListItem } from '@expo/ui';
 import PagerView, { type PagerViewRef } from '@expo/ui/community/pager-view';
 import { router } from 'expo-router';
 import { useNetworkState } from 'expo-network';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 
 import type { Lodging } from '@/api/schemas';
 import { useCollectionContext } from '@/data/CollectionContext';
 import { isConnected } from '@/data/onlineWrite';
-import { entryTitle, isMember, viewToday, type CollectionView, type Day } from '@/data/selectors';
+import { entryTitle, canEditCollection, viewToday, type CollectionView, type Day } from '@/data/selectors';
 import { tr } from '@/i18n';
 import { initialDayIndex } from '@/time/today';
 import { formatLongDay } from '@/time/tz';
@@ -45,14 +45,25 @@ export function Today({
   view: CollectionView;
   initialDate?: string | null;
   insetHeader?: boolean;
-  onDayChange: (date: string) => void;
+  /** Called with the selected day's key (`dayKey.ts`). */
+  onDayChange: (day: string) => void;
 }) {
   const today = viewToday(view).date;
-  const dates = useMemo(() => view.days.map((d) => d.date), [view.days]);
-  const [index, setIndex] = useState(() => initialDayIndex(dates, initialDate ?? today));
+  const [index, setIndex] = useState(() =>
+    // A trip without dates starts on its first day; `initialDate` is a day key.
+    Math.max(
+      0,
+      initialDate && view.days.some((d) => d.key === initialDate)
+        ? view.days.findIndex((d) => d.key === initialDate)
+        : initialDayIndex(
+            view.days.flatMap((d) => (d.date ? [d.date] : [])),
+            today,
+          ),
+    ),
+  );
   const pager = useRef<PagerViewRef>(null);
   const reduceMotion = useReduceMotion();
-  const selectedDate = dates[index];
+  const selectedDate = view.days[index]?.key;
   useEffect(() => {
     if (selectedDate) onDayChange(selectedDate);
   }, [selectedDate, onDayChange]);
@@ -67,14 +78,14 @@ export function Today({
 
   return (
     <View style={{ flex: 1 }}>
-      <DayStrip insetHeader={insetHeader} dates={dates} index={index} today={today} onSelect={go} />
+      <DayStrip insetHeader={insetHeader} days={view.days} index={index} today={today} onSelect={go} />
       <PagerView
         ref={pager}
         style={{ flex: 1 }}
         initialPage={index}
         onPageSelected={(e) => setIndex(e.nativeEvent.position)}>
         {view.days.map((day, i) => (
-          <View key={day.date} style={{ flex: 1 }}>
+          <View key={day.key} style={{ flex: 1 }}>
             {/* Only the visible day and its neighbours: every day is a full native form. */}
             {Math.abs(i - index) <= 1 ? <DayPage view={view} day={day} today={today} onSelectDay={go} /> : null}
           </View>
@@ -121,9 +132,9 @@ function DayPage({
           : null
       : null;
   // The ending: on the last day, and whenever the finished trip is opened again, a short look back.
-  const showSummary = lastDay && today >= day.date;
+  const showSummary = lastDay && day.date != null && today >= day.date;
   // Looking back: once a day is over, its photos come forward.
-  const dayPhotos = day.date < today ? photosOfDay(view, day) : [];
+  const dayPhotos = day.date != null && day.date < today ? photosOfDay(view, day) : [];
   // Tonight's lodging has its own section; its check-in entry would only repeat it.
   const entries = day.entries.filter((e) => !(e.kind === 'lodging' && night && e.lodging.id === night.id));
   const daySelect = useSelect(rt, {
@@ -149,7 +160,9 @@ function DayPage({
           ) : null}
           <FieldGroup.Section>
             <Column key="title" spacing={4} alignment="start">
-              <Text textStyle={{ ...typeScale.title, color: rt.colors.text }}>{formatLongDay(day.date)}</Text>
+              <Text textStyle={{ ...typeScale.title, color: rt.colors.text }}>
+                {day.date ? formatLongDay(day.date) : tr('common.dayN', { n: day.number })}
+              </Text>
               <Text textStyle={{ ...typeScale.supporting, color: isToday ? rt.colors.tint : rt.colors.secondary }}>
                 {[isToday ? tr('common.today') : null, tr('common.dayNOfTotal', { n: day.number, total }), day.name]
                   .filter(Boolean)
@@ -168,15 +181,15 @@ function DayPage({
               ) : (
                 <Text textStyle={{ color: rt.colors.secondary }}>{tr('common.nothingPlanned')}</Text>
               )}
-              {/* Editing the day works offline too (ADR 0016); only members of the collection can. */}
-              {isMember(view.collection) ? (
+              {/* Editing the day works offline too (ADR 0016); only those who may edit the collection can. */}
+              {canEditCollection(view.collection) ? (
                 <ListItem
                   colors={rt.listColors}
                   leading={<RowIcon name="edit" />}
                   onPress={() =>
                     router.push({
                       pathname: '/day-edit/[collectionId]/[date]',
-                      params: { collectionId: view.collection.id, date: day.date },
+                      params: { collectionId: view.collection.id, date: day.key },
                     })
                   }>
                   {tr('common.editDay')}
@@ -190,7 +203,7 @@ function DayPage({
 
           {day.description ? (
             <FieldGroup.Section title={tr('today.notesForDay')}>
-              {markdownRows(rt, day.description, `desc-${day.date}`)}
+              {markdownRows(rt, day.description, `desc-${day.key}`)}
             </FieldGroup.Section>
           ) : null}
 

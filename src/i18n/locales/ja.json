@@ -249,7 +249,15 @@
     "sharedWith": "共有先",
     "tripDisappearsFromTheirPhones": "コレクションは相手のスマートフォンから消えます。",
     "userListNotAvailable": "ユーザー一覧は利用できません。",
-    "withdrawInvitation": "招待を取り消す"
+    "withdrawInvitation": "招待を取り消す",
+    "inviteToEdit": "編集者として招待",
+    "inviteToView": "閲覧者として招待",
+    "editorHint": "日程・場所・メモ・予約・ファイルを変更できます",
+    "viewerHint": "計画全体を見られますが、変更はできません",
+    "roleEditor": "編集可",
+    "roleViewer": "閲覧のみ",
+    "allowEditing": "編集を許可",
+    "viewOnly": "閲覧のみにする"
   },
   "common": {
     "accommodation": "宿泊先",
@@ -538,7 +546,8 @@
     "resort": "リゾート",
     "taxi": "タクシー",
     "train": "電車",
-    "villa": "ヴィラ"
+    "villa": "ヴィラ",
+    "motorcycle": "バイク"
   },
   "immich": {
     "album": "アルバム",
@@ -639,6 +648,7 @@
     "eGFood": "例: 🍜 グルメ",
     "editPlace": "場所を編集",
     "goesOntoPlanOfDay": "{n}日目({date})の日程に追加されます。",
+    "goesOntoPlanOfDayN": "{n}日目の日程に追加されます。",
     "includingVisitsPhotosAttachmentsPlan": "訪問、写真、添付ファイル、日程の項目を含みます。",
     "newCategory": "新しいカテゴリ…",
     "none": "なし",
@@ -1309,5 +1319,8 @@
   },
   "travelTools": {
     "saveFailed": "保存できませんでした。もう一度お試しください。"
+  },
+  "dayNav": {
+    "day": "日目"
   }
 }

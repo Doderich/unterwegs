@@ -9,6 +9,7 @@ export const texts = {
   copyName: (n: string) => `${n} (offline)`,
   noteCopied: (n: string) => `copied as ${n}`,
   fieldsKept: (n: string) => `kept on ${n}`,
+  dayN: (n: number) => `day ${n}`,
 };
 
 export function memoryStore(initial: Record<string, string> = {}): KeyValueStore & { data: Record<string, string> } {

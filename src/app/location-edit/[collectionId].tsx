@@ -32,7 +32,7 @@ import { TextInput } from '@/ui/TextInput';
 const NEW_CATEGORY = '__new__';
 
 /**
- * Create (`itemId` missing; `day` puts it on that day's plan) or edit a location. A new location starts from a
+ * Create (`itemId` missing; `day`, a day key, puts it on that day's plan) or edit a location. A new location starts from a
  * search or the current position.
  */
 export default function LocationEditScreen() {
@@ -200,7 +200,7 @@ export default function LocationEditScreen() {
       onDelete: () => edits.deleteObject('location', location.id),
     });
 
-  const dayNumber = day ? view.days.find((d) => d.date === day)?.number : undefined;
+  const onDay = day ? view.days.find((d) => d.key === day) : undefined;
 
   return (
     <>
@@ -245,10 +245,12 @@ export default function LocationEditScreen() {
                   value: `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
                 })
               : null}
-            {dayNumber ? (
+            {onDay ? (
               <FieldGroup.SectionFooter>
                 <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
-                  {tr('locationEdit.goesOntoPlanOfDay', { n: dayNumber, date: formatDayLabel(day!) })}
+                  {onDay.date
+                    ? tr('locationEdit.goesOntoPlanOfDay', { n: onDay.number, date: formatDayLabel(onDay.date) })
+                    : tr('locationEdit.goesOntoPlanOfDayN', { n: onDay.number })}
                 </Text>
               </FieldGroup.SectionFooter>
             ) : null}

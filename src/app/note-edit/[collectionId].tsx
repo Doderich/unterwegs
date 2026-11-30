@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import type { Note } from '@/api/schemas';
+import { keyDate } from '@/data/dayKey';
 import { findItem, useCollectionView } from '@/data/queries';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { confirmDeleteFromEditor } from '@/ui/editorExit';
@@ -21,7 +22,7 @@ import { TextInput } from '@/ui/TextInput';
 
 const NO_DATE = 'none';
 
-/** Create (`noteId` missing) or edit a note. `day`: new note goes onto that day's plan. */
+/** Create (`noteId` missing) or edit a note. `day`: the key of the day the new note goes onto (`dayKey.ts`). */
 export default function NoteEditScreen() {
   const { collectionId, noteId, day } = useLocalSearchParams<{ collectionId: string; noteId?: string; day?: string }>();
   const { view } = useCollectionView(collectionId);
@@ -35,7 +36,7 @@ export default function NoteEditScreen() {
   const [name, setName] = useState(note?.name ?? '');
   const [content, setContent] = useState(note?.content ?? '');
   const [links, setLinks] = useState((note?.links ?? []).join('\n'));
-  const [date, setDate] = useState(note?.date?.slice(0, 10) ?? day ?? NO_DATE);
+  const [date, setDate] = useState(note?.date?.slice(0, 10) ?? (day ? keyDate(day) : null) ?? NO_DATE);
   const [saving, setSaving] = useState(false);
   const [isPublic, setIsPublic] = useState(!!note?.is_public);
   const markdown = useMarkdownEditor(rt, content, setContent);
@@ -46,10 +47,8 @@ export default function NoteEditScreen() {
     onChange: setDate,
     options: [
       { value: NO_DATE, label: tr('noteEdit.noDate') },
-      ...(view?.days ?? []).map((d) => ({
-        value: d.date,
-        label: dayLabel(d),
-      })),
+      // A note's date is a calendar date: days without one can't be chosen.
+      ...(view?.days ?? []).flatMap((d) => (d.date ? [{ value: d.date, label: dayLabel(d) }] : [])),
     ],
   });
 

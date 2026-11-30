@@ -101,7 +101,8 @@ export function entryRow(
   t: RowTheme,
   entry: DayEntry,
   view: CollectionView,
-  day: string,
+  /** The date of the day the row is on; null without one. */
+  day: string | null,
   onPress?: (entry: DayEntry) => void,
 ): ReactElement {
   const collectionId = view.collection.id;

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import type { CollectionInput, UploadFile } from '@/api/client';
+import type { CollaboratorRole, CollectionInput, UploadFile } from '@/api/client';
 import { useClient } from '@/auth/session';
 import { tr } from '@/i18n';
 
@@ -37,8 +37,10 @@ export function useCollectionsActions() {
        */
       leave: (collectionId: string) =>
         run(() => ok(client.edit.leaveCollection(collectionId)), undefined, tr('collection.leaveRefused')),
-      share: (collectionId: string, userUuid: string) =>
-        run(() => ok(client.edit.shareCollection(collectionId, userUuid)), collectionId),
+      share: (collectionId: string, userUuid: string, role?: CollaboratorRole) =>
+        run(() => ok(client.edit.shareCollection(collectionId, userUuid, role)), collectionId),
+      setRole: (collectionId: string, userUuid: string, role: CollaboratorRole) =>
+        run(() => ok(client.edit.setCollaboratorRole(collectionId, userUuid, role)), collectionId),
       unshare: (collectionId: string, userUuid: string) =>
         run(() => ok(client.edit.unshareCollection(collectionId, userUuid)), collectionId),
       revokeInvite: (collectionId: string, userUuid: string) =>

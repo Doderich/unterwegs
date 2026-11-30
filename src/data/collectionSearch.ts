@@ -191,7 +191,7 @@ export function collectionSuggestions(view: CollectionView, now = new Date()): C
   const days = daysOf(view);
   const today = viewToday(view, now).date;
   const out: CollectionHit[] = [];
-  const day = view.days.find((d) => d.date === today) ?? view.days.find((d) => d.date > today);
+  const day = view.days.find((d) => d.date === today) ?? view.days.find((d) => d.date != null && d.date > today);
   const stay = day?.nightLodging ?? view.lodgings[0]?.lodging;
   if (stay)
     out.push({

@@ -6,11 +6,11 @@ import { Alert } from 'react-native';
 
 import type { User } from '@/api/schemas';
 import { useClient, useCredentials } from '@/auth/session';
-import { useUser } from '@/data/queries';
+import { useCurrentApi, useUser } from '@/data/queries';
 import { changedFields } from '@/data/selectors';
 import { useOnlineAction } from '@/data/useOnlineAction';
 import { tr } from '@/i18n';
-import { currencyOptions } from '@/ui/forms';
+import { ALL_CURRENCIES, currencyOptions, LEGACY_DEFAULT_CURRENCIES } from '@/ui/formValues';
 import { FormHost } from '@/ui/FormHost';
 import { androidToolbarIcon } from '@/ui/icons';
 import { infoRow, RowIcon, switchRow, useRowTheme } from '@/ui/rows';
@@ -55,6 +55,7 @@ function AccountForm({ user }: { user: User }) {
   const [isPublic, setPublic] = useState(!!user.public_profile);
   const [measurement, setMeasurement] = useState(user.measurement_system ?? 'metric');
   const [currency, setCurrency] = useState(user.default_currency ?? 'EUR');
+  const currentApi = useCurrentApi();
   const [dateFormat, setDateFormat] = useState(user.date_format ?? 'locale');
   const [busy, setBusy] = useState(false);
   const serverFile = useServerFile();
@@ -74,7 +75,7 @@ function AccountForm({ user }: { user: User }) {
     title: tr('account.defaultCurrency'),
     label: tr('account.defaultCurrency'),
     value: currency,
-    options: currencyOptions(currency),
+    options: currencyOptions(currency, currentApi ? ALL_CURRENCIES : LEGACY_DEFAULT_CURRENCIES),
     onChange: setCurrency,
   });
   const dates = useSelect(rt, {

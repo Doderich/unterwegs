@@ -58,6 +58,7 @@ const copyName = {
   copyName: (name: string) => `${name} (offline)`,
   noteCopied: (name: string) => `copied as ${name}`,
   fieldsKept: (name: string) => `kept on ${name}`,
+  dayN: (n: number) => `day ${n}`,
 };
 
 describe('checklist changes replay by item, not by snapshot', () => {

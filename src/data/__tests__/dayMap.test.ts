@@ -13,9 +13,9 @@ const point = (id: string, kind: MapPoint['kind'], dates: string[]): MapPoint =>
 });
 
 const days: DayMapDay[] = [
-  { date: '2027-02-01', number: 1, nightLodgingId: 'hotel-a' },
-  { date: '2027-02-02', number: 2, nightLodgingId: 'hotel-a' },
-  { date: '2027-02-03', number: 3, nightLodgingId: 'hotel-b' },
+  { key: '2027-02-01', number: 1, nightLodgingId: 'hotel-a' },
+  { key: '2027-02-02', number: 2, nightLodgingId: 'hotel-a' },
+  { key: '2027-02-03', number: 3, nightLodgingId: 'hotel-b' },
 ];
 
 const points = [

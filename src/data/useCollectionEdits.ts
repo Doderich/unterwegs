@@ -25,6 +25,7 @@ import { shrinkImageFile } from '@/ui/media';
 import { importWebImage } from './webImageImport';
 import { todayIn } from '@/time/today';
 
+import { dayKey, keyDate, type DayKey } from './dayKey';
 import { moveWithinDay, tempId, withImage, withLocationObject, withLodging, type OrderUpdate } from './edits';
 import {
   editOf,
@@ -42,7 +43,7 @@ import {
 } from './outbox';
 import { patch, reportWriteFailure, useOnline, writeOnline } from './onlineWrite';
 import { queryKeys } from './queries';
-import { isMember, locationZone, type DayEntry, type Day, type CollectionView } from './selectors';
+import { canEditCollection, locationZone, type DayEntry, type Day, type CollectionView } from './selectors';
 import { readsAffectedBy } from './affected';
 
 /** Edits that only make sense with the server at hand: they look something up or let the server compute. */
@@ -59,7 +60,8 @@ export function useCollectionEdits(view: CollectionView | null) {
   const queryClient = useQueryClient();
   const online = useOnline();
   const collectionId = view?.collection.id ?? '';
-  const canEdit = !view || isMember(view.collection);
+  // Viewers (v0.14) read only: nothing is queued for them, so no edit waits for a refusal.
+  const canEdit = !view || canEditCollection(view.collection);
 
   return useMemo(() => {
     const key = queryKeys.collection(collectionId);
@@ -102,12 +104,13 @@ export function useCollectionEdits(view: CollectionView | null) {
       queue({ type: 'checklist', collectionId, checklistId: checklist.id, change }, true);
 
     /** A day's entries in a new order (ids from `moveWithinDay`). */
-    const reorder = (date: string, updates: OrderUpdate[] | null) =>
+    const reorder = (date: DayKey, updates: OrderUpdate[] | null) =>
       updates
         ? queue({ type: 'reorderDay', collectionId, date, order: updates.map((u) => u.id) }, true)
         : Promise.resolve(null);
 
-    const addToDay = (date: string, kind: DayEntry['kind'], objectId: string) =>
+    /** `date`: the day's key (`dayKey.ts`). */
+    const addToDay = (date: DayKey, kind: DayEntry['kind'], objectId: string) =>
       queue({ type: 'addToDay', collectionId, date, contentType: kind, objectId }, true);
 
     /** The server's version of an object, as last read (not the overlay): what an offline edit starts from. */
@@ -200,8 +203,10 @@ export function useCollectionEdits(view: CollectionView | null) {
       renameChecklist: (checklist: Checklist, name: string) =>
         changeChecklist(checklist, { kind: 'rename', name: name.trim() }),
 
-      createChecklist: async (name: string, date: string | null) => {
+      /** `onDay`: the key of the day it is made on; the checklist gets that day's date, if it has one. */
+      createChecklist: async (name: string, onDay: DayKey | null) => {
         const id = tempId();
+        const date = onDay ? keyDate(onDay) : null;
         const created = await queue(
           { type: 'createChecklist', collectionId, tempId: id, name, date },
           {
@@ -211,7 +216,8 @@ export function useCollectionEdits(view: CollectionView | null) {
             items: [] as Checklist['items'],
           },
         );
-        if (created && date) enqueue({ type: 'addToDay', collectionId, date, contentType: 'checklist', objectId: id });
+        if (created && onDay)
+          enqueue({ type: 'addToDay', collectionId, date: onDay, contentType: 'checklist', objectId: id });
         return created;
       },
 
@@ -408,22 +414,20 @@ export function useCollectionEdits(view: CollectionView | null) {
           true,
         ),
 
-      saveDay: (date: string, name: string, description: string) => {
-        const existing = queryClient.getQueryData<Collection>(key)?.itinerary_days.find((d) => d.date === date);
-        const shown = view?.collection.itinerary_days.find((d) => d.date === date);
+      /** `date`: the day's key (`dayKey.ts`). */
+      saveDay: (date: DayKey, name: string, description: string) => {
+        const existing = queryClient.getQueryData<Collection>(key)?.itinerary_days.find((d) => dayKey(d) === date);
+        const shown = view?.collection.itinerary_days.find((d) => dayKey(d) === date);
         const { patch, base } = editOf((shown ?? {}) as Fields, (existing ?? {}) as Fields, { name, description });
         if (shown && Object.keys(patch).length === 0) return Promise.resolve(true);
-        return queue(
-          { type: 'saveDay', collectionId, date, patch: shown ? patch : { name, description }, base },
-          true,
-        );
+        return queue({ type: 'saveDay', collectionId, date, patch: shown ? patch : { name, description }, base }, true);
       },
 
       moveEntry: (day: Day, entry: DayEntry, direction: -1 | 1) =>
-        entry.itineraryId ? reorder(day.date, moveWithinDay(day, entry.itineraryId, direction)) : Promise.resolve(null),
+        entry.itineraryId ? reorder(day.key, moveWithinDay(day, entry.itineraryId, direction)) : Promise.resolve(null),
       moveEntryToDay: (target: Day, entry: DayEntry) =>
         entry.itineraryId
-          ? queue({ type: 'moveToDay', collectionId, itemId: entry.itineraryId, date: target.date }, true)
+          ? queue({ type: 'moveToDay', collectionId, itemId: entry.itineraryId, date: target.key }, true)
           : Promise.resolve(null),
       removeEntry: (entry: DayEntry) =>
         entry.itineraryId

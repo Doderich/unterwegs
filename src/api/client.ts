@@ -5,6 +5,7 @@ import { apiGeneration, recheckServerInfo, serverInfo } from './generation';
 import { keyedFetch } from './http';
 import { nativeUpload, type MultipartUpload } from './upload';
 import { tr } from '@/i18n';
+import { dayKey, keyDate, keyIndex, type DayKey } from '@/data/dayKey';
 
 import {
   attachmentSchema,
@@ -57,6 +58,8 @@ import {
   type User,
 } from './schemas';
 
+/** v0.14 collaborator roles: an editor changes the collection's items, a viewer only reads them. */
+export type CollaboratorRole = 'editor' | 'viewer';
 export type NoteInput = { name: string; content: string; date: string | null; links: string[]; is_public?: boolean };
 /** A local file for a multipart upload (`upload.ts`). */
 export type UploadFile = { uri: string; name: string; type: string };
@@ -588,10 +591,10 @@ export function createClient(
        * Name and description for a date of the day plan. Legacy servers keep them in an optional record per date;
        * v0.14 has a day for every date of a trip already, so it is looked up by date and updated.
        */
-      createDay: async (d: { collection: string; date: string; name: string; description: string }) => {
+      createDay: async (d: { collection: string; date: DayKey; name: string; description: string }) => {
         if (!(await isCurrent())) return send('POST', '/api/itinerary-days', d, itineraryDaySchema);
         const path = `/api/collections/${id(d.collection)}/days`;
-        const day = (await listDays(d.collection)).find((x) => x.date === d.date);
+        const day = (await listDays(d.collection)).find((x) => dayKey(x) === d.date);
         if (!day) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
         return send('PATCH', `${path}/${id(day.id)}`, { name: d.name, description: d.description }, itineraryDaySchema);
       },
@@ -607,7 +610,8 @@ export function createClient(
         collection: string;
         content_type: string;
         object_id: string;
-        date: string;
+        /** The day's key (`dayKey.ts`): a date, or `day-n` for a day without one (v0.14 only). */
+        date: DayKey;
         order: number;
       }) => {
         if (!(await isCurrent())) return send('POST', '/api/itineraries', i, itineraryItemSchema);
@@ -615,21 +619,28 @@ export function createClient(
         const path = `/api/collections/${id(collection)}/itinerary-items`;
         // Day-based plans place items by `day_index`.
         const days = await listDays(collection);
-        const day = days.find((d) => d.date === item.date);
-        if (days.length > 0 && !day) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
-        return send('POST', path, { ...item, day_index: day?.index ?? undefined }, itineraryItemSchema);
+        const day = days.find((d) => dayKey(d) === item.date);
+        if ((days.length > 0 || keyIndex(item.date) != null) && !day)
+          throw new ApiError(tr('client.dayNotInTrip'), 404, path);
+        return send(
+          'POST',
+          path,
+          { ...item, date: keyDate(item.date), day_index: day?.index ?? undefined },
+          itineraryItemSchema,
+        );
       },
       /** Moves and reorders in one call; `date` may change. */
-      reorderItinerary: async (collectionId: string, items: { id: string; date: string; order: number }[]) => {
+      reorderItinerary: async (collectionId: string, items: { id: string; date: DayKey; order: number }[]) => {
         if (!(await isCurrent()))
           return send('POST', '/api/itineraries/reorder', { items }, z.array(itineraryItemSchema));
         // Day-based plans place items by `day_index` and ignore `date`.
         const path = `/api/collections/${id(collectionId)}/itinerary/reorder`;
-        const index = new Map((await listDays(collectionId)).map((d) => [d.date, d.index]));
+        const index = new Map((await listDays(collectionId)).map((d) => [dayKey(d), d.index]));
         const entries = items.map((i) => {
           const day_index = index.get(i.date);
-          if (index.size > 0 && day_index == null) throw new ApiError(tr('client.dayNotInTrip'), 404, path);
-          return { ...i, day_index };
+          if ((index.size > 0 || keyIndex(i.date) != null) && day_index == null)
+            throw new ApiError(tr('client.dayNotInTrip'), 404, path);
+          return { ...i, date: keyDate(i.date), day_index };
         });
         const result = await send(
           'POST',
@@ -755,13 +766,16 @@ export function createClient(
       duplicateCollection: (collectionId: string) =>
         send('POST', `/api/collections/${id(collectionId)}/duplicate`, {}, collectionSummarySchema),
       /**
-       * Sends an invite; the user has to accept it. Only users with a public profile. v0.14 adds roles; the app
-       * invites as `editor`, which is what every collaborator was before.
+       * Sends an invite; the user has to accept it. Only users with a public profile. v0.14 adds roles; older servers
+       * have none, and everyone they share with can edit.
        */
-      shareCollection: async (collectionId: string, userUuid: string) =>
+      shareCollection: async (collectionId: string, userUuid: string, role: CollaboratorRole = 'editor') =>
         (await isCurrent())
-          ? send('POST', `/api/collections/${id(collectionId)}/invites`, { user: userUuid, role: 'editor' })
+          ? send('POST', `/api/collections/${id(collectionId)}/invites`, { user: userUuid, role })
           : send('POST', `/api/collections/${id(collectionId)}/share/${id(userUuid)}`),
+      /** v0.14 only: changes a collaborator's (or a pending invite's) role. */
+      setCollaboratorRole: async (collectionId: string, userUuid: string, role: CollaboratorRole) =>
+        send('PATCH', `/api/collections/${id(collectionId)}/members/${id(userUuid)}`, { role }),
       unshareCollection: async (collectionId: string, userUuid: string) =>
         (await isCurrent())
           ? send('DELETE', `/api/collections/${id(collectionId)}/members/${id(userUuid)}`)

@@ -23,8 +23,11 @@ Whether a collection is upcoming, current or past, judged by its start and end d
 The user who created a collection. Only the owner changes the collection itself: its sharing, whether it is public or archived.
 
 **Collaborator**:
-Another AdventureLog user a collection is shared with; collaborators can change the collection's items and can leave the collection.
+Another AdventureLog user a collection is shared with; collaborators can change the collection's items and can leave the collection. Since AdventureLog v0.14 each collaborator has a **Role**.
 _Avoid_: Member (Mitglied is the UI word only), shared user
+
+**Role**:
+What a collaborator may do, chosen by the owner when inviting and changeable later (v0.14 and later): an **Editor** changes the collection's items, a **Viewer** only reads them. Older servers have no roles; every collaborator is an editor.
 
 **Invite**:
 The owner's offer to make another user a collaborator, pending until that user accepts or declines it or the owner withdraws it.

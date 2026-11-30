@@ -178,7 +178,8 @@ export const checklistSchema = z.object({
 
 export const itineraryDaySchema = z.object({
   id: str,
-  date: str,
+  /** Null on v0.14 trips planned by a number of days that have no start date yet (`src/data/dayKey.ts`). */
+  date: optStr,
   /** v0.14.0: position in the trip, 1 = first day. */
   index: z.number().nullish(),
   name: optStr,
@@ -193,6 +194,8 @@ export const itineraryItemSchema = z.object({
   object_id: str,
   object_name: optStr,
   date: optStr,
+  /** v0.14: the position of the item's day; the only placement on a day without a date. */
+  day_index: z.number().nullish(),
   is_global: z.boolean().default(false),
   order: z.number().default(0),
   start_datetime: optStr,
@@ -206,6 +209,17 @@ export const collaboratorSchema = z.object({
   last_name: optStr,
   is_owner: z.boolean().nullish(),
   is_current_user: z.boolean().nullish(),
+  /** v0.14: `owner`, `editor` or `viewer`. */
+  role: optStr,
+});
+
+/** v0.14: what the signed-in user may do with this collection. */
+export const audienceSchema = z.object({
+  role: optStr,
+  is_owner: z.boolean().nullish(),
+  can_edit: z.boolean().nullish(),
+  is_member: z.boolean().nullish(),
+  is_guest: z.boolean().nullish(),
 });
 
 /** Collection list item (`GET /api/collections`, `/api/collections/shared`). */
@@ -239,6 +253,8 @@ export const collectionSchema = collectionSummarySchema.extend({
   itinerary: lenientArray(itineraryItemSchema, 'itinerary').default([]),
   itinerary_days: lenientArray(itineraryDaySchema, 'itinerary_days').default([]),
   collaborators: lenientArray(collaboratorSchema, 'collaborators').default([]),
+  /** v0.14 only; older servers let every member edit. */
+  audience: audienceSchema.nullish(),
 });
 
 /** `GET /api/reverse-geocode/search?query=` (Nominatim results through the server). */

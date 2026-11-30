@@ -4,7 +4,7 @@ Checked **29.11.2026** against a staging copy of the owner's server running v0.1
 
 ## Status (29.11.2026)
 
-The app speaks both layouts. `src/api/generation.ts` asks `GET /api/server-info` once per server (no key; v0.14+ only), remembers the answer, and asks again after a 404 at most once a minute, so a server upgraded while the app runs is picked up. `client.ts`, `serverLogin.ts`, `accountSecurity.ts`, the WebView key script and `server/unterwegs-login.html` choose their paths from it. On v0.14 the app sends `day_index` (from `GET /api/collections/{id}/days`) when it places or moves day-plan items, because day-based trips ignore `date` there. It also creates the key after a password sign-in with `X-Session-Token` instead of the session cookie.
+The app speaks both layouts. `src/api/generation.ts` asks `GET /api/server-info` once per server (no key; v0.14+ only), remembers the answer, and asks again after a 404 at most once a minute, so a server upgraded while the app runs is picked up. `client.ts`, `serverLogin.ts`, `accountSecurity.ts`, the WebView key script and `server/unterwegs-login.html` choose their paths from it. Trips planned by number of days without a start date have days with only an `index`, and their items point at a day by `day_index` with no `date`; the app keys such a day `day-n` instead of its date (`src/data/dayKey.ts`), shows it as "Tag n", and places items on it by position (#28). On v0.14 the app sends `day_index` (from `GET /api/collections/{id}/days`) when it places or moves day-plan items, because day-based trips ignore `date` there. It also creates the key after a password sign-in with `X-Session-Token` instead of the session cookie.
 
 Verified live against the v0.14.0 staging copy, with no compat issues reported:
 
@@ -19,7 +19,6 @@ Still open:
 
 - SSO through the browser sheet end to end (the staging server has no Authentik callback). allauth is 0.63.6 in both versions, so `next=/unterwegs/login.html` should still be kept.
 - Native mobile sign-in (`mobile_auth_v1`), as a replacement for the login page.
-- Trips planned by number of days have days without a date. `itineraryDaySchema` requires `date`, so such days are skipped and reported as compat issues.
 - Roles (editor / viewer), guest links, comments and conditional writes are not used yet. The app invites as `editor`.
 
 ## Summary

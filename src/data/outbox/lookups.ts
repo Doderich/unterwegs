@@ -3,6 +3,7 @@ import type { Checklist, Collection, Location, Lodging, Transportation } from '@
 import { withLocationObject, withLodging, withTransportation } from '../edits';
 import { same } from './fields';
 import type { ChecklistChange, Fields, ObjectKind, PlanKind } from './types';
+import { itemDayKey, type DayKey } from '@/data/dayKey';
 
 /** Finding and replacing things inside one collection response (ADR 0001), shared by the edit kinds. */
 
@@ -42,16 +43,16 @@ export function alreadyCreated(fresh: Collection, kind: ObjectKind, input: Field
 }
 
 /** Ids of a day's itinerary items in their current order. */
-export function dayItemIds(collection: Collection, date: string): string[] {
+export function dayItemIds(collection: Collection, day: DayKey): string[] {
   return collection.itinerary
-    .filter((i) => i.date === date && !i.is_global)
+    .filter((i) => itemDayKey(i) === day)
     .sort((a, b) => a.order - b.order)
     .map((i) => i.id);
 }
 
 /** `order` for the items it names, then the day's other items in their current order. */
-export function orderedDay(collection: Collection, date: string, order: string[]): string[] {
-  const current = dayItemIds(collection, date);
+export function orderedDay(collection: Collection, day: DayKey, order: string[]): string[] {
+  const current = dayItemIds(collection, day);
   const present = new Set(current);
   return [...order.filter((id) => present.has(id)), ...current.filter((id) => !order.includes(id))];
 }

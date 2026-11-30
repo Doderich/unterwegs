@@ -1,5 +1,6 @@
 import type { ApiClient } from '@/api/client';
 import type { Collection } from '@/api/schemas';
+import { dayKey, itemDayKey, keyDate, keyIndex } from '@/data/dayKey';
 
 import {
   withChecklist,
@@ -158,7 +159,7 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
 
   addToDay: {
     show: (t, op) =>
-      t.itinerary.some((i) => i.object_id === op.objectId && i.date === op.date)
+      t.itinerary.some((i) => i.object_id === op.objectId && itemDayKey(i) === op.date)
         ? t
         : withItineraryItems(t, [
             {
@@ -166,13 +167,14 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
               content_type: op.contentType,
               object_id: op.objectId,
               object_name: op.contentType,
-              date: op.date,
+              date: keyDate(op.date),
+              day_index: keyIndex(op.date),
               is_global: false,
               order: Number.MAX_SAFE_INTEGER,
             },
           ]),
     async send({ client }, op, fresh) {
-      const existing = fresh.itinerary.find((i) => i.object_id === op.objectId && i.date === op.date);
+      const existing = fresh.itinerary.find((i) => i.object_id === op.objectId && itemDayKey(i) === op.date);
       if (existing) return sent({ tempId: pendingItemId(op.id), id: existing.id });
       if (!findObject(fresh, op.contentType, op.objectId)) return skipped;
       const saved = await client.edit.addToItinerary({
@@ -255,7 +257,7 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
     show: (t, op) => withOrder(t, [{ id: op.itemId, date: op.date, order: Number.MAX_SAFE_INTEGER }]),
     async send({ client }, op, fresh) {
       const item = fresh.itinerary.find((i) => i.id === op.itemId);
-      if (!item || item.date === op.date) return skipped;
+      if (!item || itemDayKey(item) === op.date) return skipped;
       await client.edit.reorderItinerary(op.collectionId, [
         { id: op.itemId, date: op.date, order: dayItemIds(fresh, op.date).length },
       ]);
@@ -277,16 +279,17 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
 
   saveDay: {
     show: (t, op) => {
-      const day = t.itinerary_days.find((d) => d.date === op.date);
+      const day = t.itinerary_days.find((d) => dayKey(d) === op.date);
       return withDay(t, {
         id: day?.id ?? `pending-day-${op.date}`,
-        date: op.date,
+        date: keyDate(op.date),
+        index: day?.index ?? keyIndex(op.date),
         name: (op.patch.name as string | undefined) ?? day?.name ?? null,
         description: (op.patch.description as string | undefined) ?? day?.description ?? null,
       });
     },
     async send({ client, texts }, op, fresh) {
-      const day = fresh.itinerary_days.find((d) => d.date === op.date);
+      const day = fresh.itinerary_days.find((d) => dayKey(d) === op.date);
       if (!day) {
         await client.edit.createDay({
           collection: op.collectionId,
@@ -302,7 +305,9 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
           name: String(send.name ?? day.name ?? ''),
           description: String(send.description ?? day.description ?? ''),
         });
-      return kept.length > 0 ? { status: 'conflict', notice: texts.fieldsKept(day.name || op.date) } : sent();
+      return kept.length > 0
+        ? { status: 'conflict', notice: texts.fieldsKept(day.name || day.date || texts.dayN(day.index ?? 0)) }
+        : sent();
     },
     needs: () => [],
     foldInto: (w, op) => (w.type === 'saveDay' && w.date === op.date ? { ...w, ...foldFields(w, op) } : null),

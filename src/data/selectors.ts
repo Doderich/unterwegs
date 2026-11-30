@@ -5,6 +5,8 @@ import { departureZone, sleepsThere, stayDates } from '@/time/ownZone';
 import { zoneForPlace } from '@/time/placeZone';
 import { daysBetween, localDate } from '@/time/tz';
 
+import { compareDayKeys, dayKey, itemDayKey, keyDate, keyIndex, type DayKey } from './dayKey';
+
 /** `itineraryId`: the itinerary item behind the entry; null for entries placed by date only (movable only on the website). */
 type EntryBase = { key: string; startUtc: string | null; itineraryId: string | null };
 
@@ -47,7 +49,10 @@ export function entryTitle(e: DayEntry): string {
 }
 
 export type Day = {
-  date: string;
+  /** Identifies the day in routes and edits: its date, or `day-n` without one (`dayKey.ts`). */
+  key: DayKey;
+  /** Null for a day of a trip planned by number of days that has no start date yet. */
+  date: string | null;
   /** 1-based day number within the collection. */
   number: number;
   name: string | null;
@@ -68,12 +73,16 @@ export type CollectionView = {
 export const viewToday = (view: CollectionView, now?: Date) => todayFor(view.collection.lodging, view.timeZone, now);
 
 /** The night lodging after `date`, if the collection has that day and a lodging for its night. */
-export const nightOf = (view: CollectionView, date: string | null | undefined): Lodging | null =>
-  (date && view.days.find((d) => d.date === date)?.nightLodging) || null;
+export const nightOf = (view: CollectionView, key: DayKey | null | undefined): Lodging | null =>
+  (key && view.days.find((d) => d.key === key)?.nightLodging) || null;
 
-/** The zone a new time on `date` starts in: that night's lodging's zone, else the collection time zone. */
-export const zoneOn = (view: CollectionView, date: string | null | undefined): string =>
-  nightOf(view, date)?.timezone ?? view.timeZone;
+/** The zone a new time on a day starts in: that night's lodging's zone, else the collection time zone. */
+export const zoneOn = (view: CollectionView, key: DayKey | null | undefined): string =>
+  nightOf(view, key)?.timezone ?? view.timeZone;
+
+/** The day with this key. */
+export const dayByKey = (view: CollectionView, key: DayKey | null | undefined): Day | undefined =>
+  key ? view.days.find((d) => d.key === key) : undefined;
 
 function sortKey(e: DayEntry): string {
   return e.startUtc ?? '';
@@ -93,8 +102,12 @@ export function buildCollectionView(collection: Collection): CollectionView {
     checklist: new Map(collection.checklists.map((x) => [x.id, x])),
   };
 
-  const dayMeta = new Map(collection.itinerary_days.map((d) => [d.date, d]));
-  const dates = new Set<string>(collection.itinerary_days.map((d) => d.date));
+  const dayMeta = new Map<DayKey, (typeof collection.itinerary_days)[number]>();
+  for (const d of collection.itinerary_days) {
+    const key = dayKey(d);
+    if (key) dayMeta.set(key, d);
+  }
+  const dates = new Set<DayKey>(dayMeta.keys());
   // Every date of the collection is a day, also before anything is planned on it (a new collection has no
   // itinerary days on the server yet).
   for (const date of dateRange(collection.start_date, collection.end_date)) dates.add(date);
@@ -102,7 +115,7 @@ export function buildCollectionView(collection: Collection): CollectionView {
   const scheduledTransports = new Set<string>();
   const scheduledNotes = new Set<string>();
 
-  const push = (date: string, order: number, entry: DayEntry) => {
+  const push = (date: DayKey, order: number, entry: DayEntry) => {
     dates.add(date);
     const list = entriesByDate.get(date) ?? [];
     list.push({ order, entry });
@@ -110,8 +123,8 @@ export function buildCollectionView(collection: Collection): CollectionView {
   };
 
   for (const item of collection.itinerary) {
-    if (item.is_global || !item.date) continue;
-    const date = item.date.slice(0, 10);
+    const date = itemDayKey(item);
+    if (!date) continue;
     const key = item.id;
     if (item.content_type === 'transportation') {
       const transport = byId.transportation.get(item.object_id);
@@ -177,9 +190,10 @@ export function buildCollectionView(collection: Collection): CollectionView {
     });
   }
 
-  // Transports not on the itinerary still belong to their departure day.
+  // Transports not on the itinerary still belong to their departure day; a plan without dates has no such day.
+  const undated = [...dates].some((k) => keyIndex(k) != null);
   for (const t of collection.transportations) {
-    if (scheduledTransports.has(t.id) || !t.date) continue;
+    if (undated || scheduledTransports.has(t.id) || !t.date) continue;
     const date = localDate(t.date, departureZone(t, timeZone));
     push(date, Number.MAX_SAFE_INTEGER, {
       kind: 'transportation',
@@ -190,16 +204,18 @@ export function buildCollectionView(collection: Collection): CollectionView {
     });
   }
 
-  const sortedDates = [...dates].sort();
+  const sortedDates = [...dates].sort(compareDayKeys);
   const lodgingDates = collection.lodging.map((l) => ({ lodging: l, ...stayDates(l, timeZone) }));
 
-  const days: Day[] = sortedDates.map((date, i) => {
-    const entries = (entriesByDate.get(date) ?? [])
+  const days: Day[] = sortedDates.map((key, i) => {
+    const entries = (entriesByDate.get(key) ?? [])
       .sort((a, b) => a.order - b.order || sortKey(a.entry).localeCompare(sortKey(b.entry)))
       .map((x) => x.entry);
-    const night = lodgingDates.find((l) => sleepsThere(l, date));
-    const meta = dayMeta.get(date);
+    const date = keyDate(key);
+    const night = date ? lodgingDates.find((l) => sleepsThere(l, date)) : undefined;
+    const meta = dayMeta.get(key);
     return {
+      key,
       date,
       number: i + 1,
       name: meta?.name ?? null,
@@ -210,7 +226,12 @@ export function buildCollectionView(collection: Collection): CollectionView {
   });
 
   const lodgings = lodgingDates
-    .map(({ lodging, checkIn, checkOut, nights }) => ({ lodging, checkInDate: checkIn, checkOutDate: checkOut, nights }))
+    .map(({ lodging, checkIn, checkOut, nights }) => ({
+      lodging,
+      checkInDate: checkIn,
+      checkOutDate: checkOut,
+      nights,
+    }))
     .sort((a, b) => (a.checkInDate ?? '').localeCompare(b.checkInDate ?? ''));
 
   return { collection, timeZone, days, lodgings };
@@ -266,7 +287,17 @@ export { changedFields } from './outbox/fields';
  * (read-only). Without collaborator data, assume yes, as before.
  */
 export function isMember(collection: Collection): boolean {
+  if (collection.audience?.is_member != null) return collection.audience.is_member;
   return collection.collaborators.length === 0 || collection.collaborators.some((c) => c.is_current_user);
+}
+
+/**
+ * The signed-in user may change the collection's content. On v0.14 a member can be a Viewer, who only reads; older
+ * servers let every member edit.
+ */
+export function canEditCollection(collection: Collection): boolean {
+  if (collection.audience?.can_edit != null) return collection.audience.can_edit;
+  return isMember(collection);
 }
 
 /**
@@ -286,6 +317,7 @@ export function locationZone(view: CollectionView, location: Location): string {
 
 /** The signed-in user owns the collection (only the owner may change the collection itself). */
 export function isOwner(collection: Collection): boolean {
+  if (collection.audience?.is_owner != null) return collection.audience.is_owner;
   return collection.collaborators.some((c) => c.is_owner && c.is_current_user);
 }
 
@@ -301,8 +333,8 @@ export type UnscheduledItem =
  */
 export function unscheduled(view: CollectionView): UnscheduledItem[] {
   const c = view.collection;
-  const onItinerary = new Set(c.itinerary.filter((i) => !i.is_global && i.date).map((i) => i.object_id));
-  const days = new Set(view.days.map((d) => d.date));
+  const onItinerary = new Set(c.itinerary.filter((i) => itemDayKey(i)).map((i) => i.object_id));
+  const days = new Set(view.days.map((d) => d.key));
   const dated = (date: string | null | undefined) => !!date && days.has(date.slice(0, 10));
   return [
     ...c.locations
@@ -328,7 +360,7 @@ export type MapPoint = {
   subtitle: string | null;
   latitude: number;
   longitude: number;
-  /** Plain dates on which this point appears in the itinerary (for the day filter). */
+  /** Keys of the days on which this point appears in the itinerary (for the day filter). */
   dates: string[];
 };
 
@@ -346,11 +378,11 @@ export function mapData(view: CollectionView): { points: MapPoint[]; lines: MapL
   for (const day of view.days) {
     for (const e of day.entries) {
       const id = mappedId(e);
-      if (id) (datesFor.get(id) ?? datesFor.set(id, new Set()).get(id)!).add(day.date);
+      if (id) (datesFor.get(id) ?? datesFor.set(id, new Set()).get(id)!).add(day.key);
     }
     if (day.nightLodging) {
       const id = day.nightLodging.id;
-      (datesFor.get(id) ?? datesFor.set(id, new Set()).get(id)!).add(day.date);
+      (datesFor.get(id) ?? datesFor.set(id, new Set()).get(id)!).add(day.key);
     }
   }
   const dates = (id: string) => [...(datesFor.get(id) ?? [])];

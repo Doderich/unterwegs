@@ -5,7 +5,7 @@ import { locationSchedule, shownVisitNote } from '../locationSchedule';
 import type { CollectionView, Day } from '../selectors';
 
 const day = (date: string, number: number, name: string | null = null): Day =>
-  ({ date, number, name, description: null, entries: [] }) as unknown as Day;
+  ({ key: date, date, number, name, description: null, entries: [] }) as unknown as Day;
 
 const visit = (patch: Partial<Visit>): Visit =>
   ({ id: 'v', start_date: '2026-11-04T01:00:00Z', end_date: null, timezone: 'Asia/Tokyo', notes: '', ...patch }) as Visit;

@@ -15,6 +15,7 @@ export const queryKeys = {
   calendar: ['calendar'] as const,
   integrations: ['integrations'] as const,
   apiKeys: ['account-keys'] as const,
+  serverInfo: (base: string) => ['server-info', base] as const,
   world: {
     stats: ['world', 'stats'] as const,
     pins: ['world', 'pins'] as const,

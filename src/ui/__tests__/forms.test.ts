@@ -1,4 +1,14 @@
-import { nextDate, parsePrice, parseServerDuration, parseTags, parseTypedDuration } from '../formValues';
+import {
+  ALL_CURRENCIES,
+  currencyOptions,
+  LEGACY_DEFAULT_CURRENCIES,
+  nextDate,
+  parsePrice,
+  parseServerDuration,
+  parseTags,
+  parseTypedDuration,
+} from '../formValues';
+import { transportIcon, transportLabel } from '../icons';
 
 describe('parsePrice', () => {
   it.each([
@@ -49,5 +59,29 @@ describe('durations', () => {
     expect(parseTypedDuration('')).toBeNull();
     expect(parseTypedDuration('1:75')).toBeUndefined();
     expect(parseTypedDuration('abc')).toBeUndefined();
+  });
+});
+
+describe('currencyOptions', () => {
+  it('offers every currency in circulation, current and common ones first, with names', () => {
+    const options = currencyOptions('VND');
+    expect(options).toHaveLength(ALL_CURRENCIES.length);
+    expect(options.slice(0, 2).map((o) => o.value)).toEqual(['VND', 'EUR']);
+    expect(options.find((o) => o.value === 'ISK')?.label).toMatch(/^ISK · /);
+  });
+
+  it('keeps to the 20 account currencies a v0.13 server accepts', () => {
+    expect(
+      currencyOptions('EUR', LEGACY_DEFAULT_CURRENCIES)
+        .map((o) => o.value)
+        .sort(),
+    ).toEqual([...LEGACY_DEFAULT_CURRENCIES].sort());
+  });
+});
+
+describe('motorcycle (v0.14)', () => {
+  it('has a label and an icon', () => {
+    expect(transportIcon('motorcycle')).toBe('car');
+    expect(transportLabel('motorcycle')).not.toBe('motorcycle');
   });
 });

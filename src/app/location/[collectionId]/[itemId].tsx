@@ -168,7 +168,7 @@ export default function LocationScreen() {
     <FieldGroup.Section title={tr('location.plannedVisited')}>
       {schedule.map((s) =>
         infoRow(rt, {
-          key: s.date,
+          key: s.key,
           icon: s.offItinerary ? 'visit' : 'days',
           label: s.label,
           value: s.value,
@@ -425,11 +425,12 @@ function sunRows(
   view: CollectionView,
   latitude: number | null | undefined,
   longitude: number | null | undefined,
-  schedule: { date: string }[],
+  schedule: { date: string | null }[],
   zone: string,
 ) {
   if (latitude == null || longitude == null) return [];
-  const dates = schedule.length ? schedule.map((s) => s.date) : [localDate(new Date(), zone)];
+  // Days without a date have no sun times.
+  const dates = schedule.length ? schedule.flatMap((s) => (s.date ? [s.date] : [])) : [localDate(new Date(), zone)];
   return dates.map((date) => {
     const sun = sunTimes(date, latitude, longitude);
     const value =

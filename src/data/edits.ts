@@ -12,6 +12,7 @@ import type {
   Visit,
 } from '@/api/schemas';
 
+import { dayKey, keyDate, keyIndex, type DayKey } from './dayKey';
 import type { Day } from './selectors';
 
 /*
@@ -102,18 +103,19 @@ export const withCollectionFields = (
   const start = next.start_date;
   const end = next.end_date;
   if (!start || !end) return next;
-  const inRange = (date: string | null | undefined) => !!date && date >= start && date <= end;
+  // Days without a date (and what is on them) belong to a trip planned by number of days; dates don't drop them.
+  const kept = (date: string | null | undefined) => !date || (date >= start && date <= end);
   return {
     ...next,
-    itinerary: next.itinerary.filter((i) => i.is_global || inRange(i.date)),
-    itinerary_days: next.itinerary_days.filter((d) => inRange(d.date)),
+    itinerary: next.itinerary.filter((i) => i.is_global || kept(i.date)),
+    itinerary_days: next.itinerary_days.filter((d) => kept(d.date)),
   };
 };
 
-/** Day metadata keyed by date (a day may not have a server entry yet). */
+/** Day metadata keyed by its day (a dated day may not have a server entry yet). */
 export const withDay = (collection: Collection, day: ItineraryDay): Collection => ({
   ...collection,
-  itinerary_days: [...collection.itinerary_days.filter((d) => d.date !== day.date && d.id !== day.id), day],
+  itinerary_days: [...collection.itinerary_days.filter((d) => dayKey(d) !== dayKey(day) && d.id !== day.id), day],
 });
 
 export const withItineraryItems = (collection: Collection, items: ItineraryItem[]): Collection =>
@@ -138,7 +140,8 @@ export const withVisit = (
   locations: collection.locations.map((l) => (l.id === locationId ? { ...l, visits: upsert(l.visits, visit) } : l)),
 });
 
-export type OrderUpdate = { id: string; date: string; order: number };
+/** `date`: the key of the day the item goes on (`dayKey.ts`). */
+export type OrderUpdate = { id: string; date: DayKey; order: number };
 
 /** Itinerary ids of a day in the order the app shows them (entries without an itinerary item are skipped). */
 const dayOrder = (day: Day): string[] => day.entries.flatMap((e) => (e.itineraryId ? [e.itineraryId] : []));
@@ -150,7 +153,7 @@ export function moveWithinDay(day: Day, itineraryId: string, direction: -1 | 1):
   const j = i + direction;
   if (i < 0 || j < 0 || j >= ids.length) return null;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  return ids.map((id, order) => ({ id, date: day.date, order }));
+  return ids.map((id, order) => ({ id, date: day.key, order }));
 }
 
 export const withOrder = (collection: Collection, updates: OrderUpdate[]): Collection => {
@@ -159,7 +162,7 @@ export const withOrder = (collection: Collection, updates: OrderUpdate[]): Colle
     ...collection,
     itinerary: collection.itinerary.map((i) => {
       const u = byId.get(i.id);
-      return u ? { ...i, date: u.date, order: u.order } : i;
+      return u ? { ...i, date: keyDate(u.date), day_index: keyIndex(u.date), order: u.order } : i;
     }),
   };
 };
