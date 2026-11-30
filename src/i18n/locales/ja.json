@@ -1130,6 +1130,14 @@
     "wikipediaHasNoImageOf": "Wikipedia に「{name}」の画像はありません。",
     "wikipediaTapImageAddIt": "Wikipedia:画像をタップして追加"
   },
+  "wikipediaFill": {
+    "whichArticle": "どの記事ですか?",
+    "searchAnotherName": "別の名前で検索",
+    "searchWikipedia": "Wikipedia を検索",
+    "photoAddedOnSave": "「{title}」の写真は保存時に追加されます",
+    "tapToLeaveOut": "タップして外す",
+    "photoNotAdded": "Wikipedia の写真を追加できませんでした"
+  },
   "world": {
     "allCountries": "すべての国",
     "allLocationsOnMap": "地図上のすべての場所",

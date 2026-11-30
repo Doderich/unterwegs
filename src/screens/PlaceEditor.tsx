@@ -12,7 +12,8 @@ import { useCategories, useCollections, useCurrentApi, useUser } from '@/data/qu
 import { ownsLocation } from '@/data/selectors';
 import { useLocationAction } from '@/data/useLocation';
 import { importWebImage } from '@/data/webImageImport';
-import { getLanguage, tr } from '@/i18n';
+import { tr } from '@/i18n';
+import { useActionSheet } from '@/ui/ActionSheet';
 import { FormHost } from '@/ui/FormHost';
 import { publicRow } from '@/ui/forms';
 import { parsePrice, parseTags } from '@/ui/formValues';
@@ -27,6 +28,7 @@ import { useSelect } from '@/ui/Select';
 import { useTextPrompt } from '@/ui/TextPrompt';
 import { Text } from '@/ui/Text';
 import { TextInput } from '@/ui/TextInput';
+import { pendingPhotoRow, useWikipediaFill, type WikipediaFind } from '@/ui/wikipediaFill';
 
 const NEW_CATEGORY = '__new__';
 
@@ -62,13 +64,15 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
       : null,
   );
   const [collectionId, setCollectionId] = useState('none');
-  const [pictureUrl, setPictureUrl] = useState<string | null>(null);
+  const [picture, setPicture] = useState<{ url: string; source: 'wikipedia' | 'url' } | null>(null);
+  const [wikiFind, setWikiFind] = useState<WikipediaFind | null>(null);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [readingLink, setReadingLink] = useState(false);
-  const [fetchingWiki, setFetchingWiki] = useState(false);
   const [coordinateError, setCoordinateError] = useState(false);
   const markdown = useMarkdownEditor(rt, description, setDescription);
+  const sheet = useActionSheet(rt);
+  const wikipedia = useWikipediaFill(client, sheet, prompt);
   const collections = useCollections();
   const choices = categoryChoices([], categories.data ?? [], category);
   const categorySelect = useSelect(rt, {
@@ -117,7 +121,7 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
       const nextDescription = fields.description;
       if (nextName) setName((current) => (current.trim() ? current : nextName));
       if (nextDescription) setDescription((current) => (current.trim() ? current : nextDescription));
-      if (fields.imageUrl) setPictureUrl(fields.imageUrl);
+      if (fields.imageUrl) setPicture({ url: fields.imageUrl, source: 'url' });
       setRevision((n) => n + 1);
     },
     [],
@@ -141,29 +145,24 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
     }
   }, [applyPreview, link, readingLink]);
 
-  const fromWikipedia = async () => {
-    if (!name.trim() || fetchingWiki) return;
-    setFetchingWiki(true);
-    let page: Awaited<ReturnType<typeof client.wikipediaDescription>> = null;
-    try {
-      page = await client.wikipediaDescription(name.trim(), getLanguage());
-    } catch {
-      setFetchingWiki(false);
-      Alert.alert(tr('locationEdit.wikipediaNotReachable'), tr('common.notReachableRightNowTry'));
-      return;
-    }
-    setFetchingWiki(false);
-    const text = page?.extract?.trim();
-    if (!text) {
-      Alert.alert(tr('common.nothingFound'), tr('locationEdit.wikipediaHasNoArticleOn', { name: name.trim() }));
-      return;
-    }
-    const withSource = `${text}\n\n${tr('locationEdit.sourceWikipediaTitle', { title: page?.title ?? name.trim() })}`;
-    if (!description.trim()) return setDescription(withSource);
-    Alert.alert(tr('locationEdit.replaceDescriptionConfirm'), text.slice(0, 200) + (text.length > 200 ? ' …' : ''), [
-      { text: tr('common.cancel'), style: 'cancel' },
-      { text: tr('locationEdit.replace'), onPress: () => setDescription(withSource) },
-    ]);
+  const fromWikipedia = () => {
+    if (!action.online) return;
+    const lat = Number(latitude.replace(',', '.'));
+    const lon = Number(longitude.replace(',', '.'));
+    const located = latitude.trim() && longitude.trim() && Number.isFinite(lat) && Number.isFinite(lon);
+    void wikipedia.fill({ name, latitude: located ? lat : null, longitude: located ? lon : null }, (find) => {
+      const takeIt = () => {
+        setDescription(find.description);
+        setWikiFind(find);
+        if (find.imageUrl) setPicture({ url: find.imageUrl, source: 'wikipedia' });
+      };
+      if (!description.trim()) return takeIt();
+      const preview = find.extract.slice(0, 200) + (find.extract.length > 200 ? ' …' : '');
+      Alert.alert(tr('locationEdit.replaceDescriptionConfirm'), preview, [
+        { text: tr('common.cancel'), style: 'cancel' },
+        { text: tr('locationEdit.replace'), onPress: takeIt },
+      ]);
+    });
   };
 
   const save = async () => {
@@ -203,9 +202,9 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
         ? client.edit.updateLocation(location.id, input)
         : client.edit.createLocation({ ...input, collection: collectionId === 'none' ? undefined : collectionId }),
     );
-    if (saved && pictureUrl) {
+    if (saved && picture) {
       try {
-        const imported = await importWebImage(client, 'location', saved.id, pictureUrl, 'url', {
+        const imported = await importWebImage(client, 'location', saved.id, picture.url, picture.source, {
           prepare: shrinkImageFile,
         });
         if (!imported.created_count) Alert.alert(tr('places.fillFromLink'), tr('places.pictureNotSaved'));
@@ -316,10 +315,13 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
               <ListItem
                 colors={rt.listColors}
                 leading={<RowIcon name="world" />}
-                onPress={name.trim() && action.online && !fetchingWiki ? () => void fromWikipedia() : undefined}>
-                {fetchingWiki ? tr('common.loading') : tr('locationEdit.descriptionFromWikipedia')}
+                onPress={name.trim() && action.online && !wikipedia.busy ? fromWikipedia : undefined}>
+                {wikipedia.busy ? tr('common.loading') : tr('locationEdit.descriptionFromWikipedia')}
               </ListItem>
             )}
+            {picture && picture.url === wikiFind?.imageUrl
+              ? pendingPhotoRow(rt, wikiFind, () => setPicture(null))
+              : null}
             <TextInput
               key={`link-${revision}`}
               defaultValue={link}
@@ -368,6 +370,7 @@ export function PlaceEditor({ location, sharedLink }: { location?: Location; sha
       {categorySelect.sheet}
       {currencySelect.sheet}
       {prompt.sheet}
+      {sheet.sheet}
     </>
   );
 }
