@@ -133,6 +133,7 @@ export function transportIcon(type: string | null | undefined): IconKey {
       return 'bus';
     case 'car':
     case 'taxi':
+    case 'motorcycle':
       return 'car';
     case 'walking':
     case 'bike':
@@ -151,6 +152,7 @@ const TRANSPORT_LABELS: Record<string, () => string> = {
   taxi: () => tr('icons.taxi'),
   walking: () => tr('icons.onFoot'),
   bike: () => tr('icons.bike'),
+  motorcycle: () => tr('icons.motorcycle'),
 };
 
 const LODGING_LABELS: Record<string, () => string> = {

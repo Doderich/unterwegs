@@ -40,7 +40,9 @@ const headlineTop = Math.round(170 * u);
 const phoneGap = Math.round(110 * u);
 const bezel = Math.round(18 * u);
 const bottom = Math.round(70 * u);
-const radius = Math.round((args.platform === 'ios' ? 110 : 70) * u);
+// A tablet canvas (iPad, 3:4) gets the iPad's flatter corners, so they don't cut into its status bar.
+const tablet = W / H > 0.7;
+const radius = Math.round((tablet ? 36 : args.platform === 'ios' ? 110 : 70) * u);
 
 /** Screen width that fits both the canvas width and the height left under the headline. */
 function screenWidth(image, lang) {

@@ -5,6 +5,7 @@ import {
   isAuthFailure,
   normalizePath,
   SchemaError,
+  serverMessage,
 } from '../client';
 import { forgetServerInfo } from '../generation';
 import type { MultipartUpload } from '../upload';
@@ -737,5 +738,57 @@ describe('createClient against v0.14 (current API)', () => {
     await expect(client.edit.reorderItinerary('c', [{ id: 'i', date: '2027-04-01', order: 0 }])).rejects.toBeInstanceOf(
       ApiError,
     );
+  });
+
+  it('invites with a role and changes it', async () => {
+    const { client, calls } = currentServer();
+    await client.edit.shareCollection('c', 'u1', 'viewer');
+    await client.edit.setCollaboratorRole('c', 'u1', 'editor');
+    expect(calls).toEqual([
+      'POST /api/collections/c/invites {"user":"u1","role":"viewer"}',
+      'PATCH /api/collections/c/members/u1 {"role":"editor"}',
+    ]);
+  });
+
+  it('places items on the days of a trip without dates by their position', async () => {
+    const undated = [
+      { id: 'd1', date: null, index: 1 },
+      { id: 'd2', date: null, index: 2 },
+    ];
+    const { client, calls } = currentServer({
+      'GET /api/collections/c/days': undated,
+      'POST /api/collections/c/itinerary-items': { id: 'i', content_type: 'location', object_id: 'o' },
+      'POST /api/collections/c/itinerary/reorder': { items: [] },
+      'PATCH /api/collections/c/days/d2': { id: 'd2', date: null, index: 2 },
+    });
+    await client.edit.addToItinerary({
+      collection: 'c',
+      content_type: 'location',
+      object_id: 'o',
+      date: 'day-2',
+      order: 0,
+    });
+    await client.edit.reorderItinerary('c', [{ id: 'i', date: 'day-1', order: 0 }]);
+    await client.edit.createDay({ collection: 'c', date: 'day-2', name: 'Kyoto', description: '' });
+    expect(calls).toEqual([
+      'GET /api/collections/c/days',
+      'POST /api/collections/c/itinerary-items {"content_type":"location","object_id":"o","date":null,"order":0,"day_index":2}',
+      'GET /api/collections/c/days',
+      'POST /api/collections/c/itinerary/reorder {"items":[{"id":"i","date":null,"order":0,"day_index":1}]}',
+      'GET /api/collections/c/days',
+      'PATCH /api/collections/c/days/d2 {"name":"Kyoto","description":""}',
+    ]);
+    await expect(client.edit.reorderItinerary('c', [{ id: 'i', date: 'day-3', order: 0 }])).rejects.toBeInstanceOf(
+      ApiError,
+    );
+  });
+});
+
+describe('serverMessage', () => {
+  it('reads the v0.14 error format', () => {
+    expect(serverMessage({ detail: 'Not found.', code: 'not_found' })).toBe('Not found.');
+    expect(
+      serverMessage({ detail: 'name: This field is required.', code: 'validation_error', fields: { name: ['x'] } }),
+    ).toBe('name: This field is required.');
   });
 });

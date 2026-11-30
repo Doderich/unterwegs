@@ -1,4 +1,7 @@
 import type { Collection } from '@/api/schemas';
+import { getLanguage } from '@/i18n';
+import currencies from '@/utilities/currencies.json';
+import { currencyName } from '@/utilities/currencyCatalogue';
 
 /* Pure helpers for edit forms (tested in `__tests__/forms.test.ts`). */
 
@@ -48,8 +51,42 @@ export function starsLabel(rating: number | null | undefined): string | null {
 
 const COMMON_CURRENCIES = ['EUR', 'JPY', 'USD', 'GBP', 'CHF', 'CNY', 'KRW', 'THB', 'AUD', 'CAD'];
 
-export function currencyOptions(current: string) {
-  return [...new Set([current, ...COMMON_CURRENCIES])].map((c) => ({ value: c, label: c }));
+/** Every currency in circulation (the bundled catalogue). Prices take any of them on every server version. */
+export const ALL_CURRENCIES: string[] = currencies.map((c) => c.code);
+
+/** The only default currencies v0.13 accepts for an account; v0.14 takes every one in circulation. */
+export const LEGACY_DEFAULT_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'AUD',
+  'CAD',
+  'CHF',
+  'CNY',
+  'HKD',
+  'SGD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'NZD',
+  'INR',
+  'MXN',
+  'BRL',
+  'ZAR',
+  'AED',
+  'TRY',
+];
+
+/** The current one and the common ones first, then the rest by code; labelled `EUR · Euro`. */
+export function currencyOptions(current: string, codes: string[] = ALL_CURRENCIES) {
+  const language = getLanguage();
+  const common = COMMON_CURRENCIES.filter((c) => codes.includes(c));
+  const rest = [...codes].sort().filter((c) => !common.includes(c));
+  return [...new Set([current, ...common, ...rest])].map((c) => {
+    const name = currencyName(c, language);
+    return { value: c, label: name === c ? c : `${c} · ${name}` };
+  });
 }
 
 /** The currency used most in the collection's lodging, transportation and locations, else EUR. */

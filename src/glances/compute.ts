@@ -95,11 +95,12 @@ const TRANSPORT_SYMBOLS: Record<string, string> = {
   taxi: 'car.fill',
   walking: 'figure.walk',
   bike: 'bicycle',
+  motorcycle: 'car.fill',
 };
 const transportSymbol = (type: string | null | undefined) => TRANSPORT_SYMBOLS[type ?? ''] ?? 'tram.fill';
 
 /** Local transport gets its reminder one hour ahead; long-distance travel three. */
-const LOCAL_TRANSPORT = new Set(['bus', 'car', 'taxi', 'walking', 'bike']);
+const LOCAL_TRANSPORT = new Set(['bus', 'car', 'taxi', 'walking', 'bike', 'motorcycle']);
 
 /** `13:00`, plus the zone when it isn't the reference zone: `13:00 Kyoto`. */
 function timeIn(iso: string, zone: string, referenceZone: string): string {

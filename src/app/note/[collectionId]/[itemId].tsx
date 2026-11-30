@@ -83,7 +83,8 @@ export default function NoteScreen() {
     <>
       <Stack.Screen options={{ title: note ? tr('common.note') : tr('note.checklist') }} />
       <Stack.Toolbar placement="right">
-        {note ? (
+        {/* Viewers (v0.14) only read. */}
+        {!edits.canEdit ? null : note ? (
           <Stack.Toolbar.Button
             icon={androidToolbarIcon('edit')}
             accessibilityLabel={tr('common.edit')}
@@ -129,34 +130,38 @@ export default function NoteScreen() {
           ) : (
             <FieldGroup.Section>
               {checklistItemRows(rt, checklist!, editing, (i) =>
-                editing
-                  ? actions.open(checklist!.items[i].name, [
-                      {
-                        label: tr('common.rename'),
-                        icon: 'edit',
-                        onPress: () =>
-                          prompt.open({
-                            title: tr('note.renameItem'),
-                            value: checklist!.items[i].name,
-                            onSave: (v) => edits.renameChecklistItem(checklist!, i, v),
-                          }),
-                      },
-                      {
-                        label: tr('note.deleteItem'),
-                        icon: 'delete',
-                        destructive: true,
-                        onPress: () => edits.removeChecklistItem(checklist!, i),
-                      },
-                    ])
-                  : void edits.toggleChecklistItem(checklist!, i),
+                !edits.canEdit
+                  ? undefined
+                  : editing
+                    ? actions.open(checklist!.items[i].name, [
+                        {
+                          label: tr('common.rename'),
+                          icon: 'edit',
+                          onPress: () =>
+                            prompt.open({
+                              title: tr('note.renameItem'),
+                              value: checklist!.items[i].name,
+                              onSave: (v) => edits.renameChecklistItem(checklist!, i, v),
+                            }),
+                        },
+                        {
+                          label: tr('note.deleteItem'),
+                          icon: 'delete',
+                          destructive: true,
+                          onPress: () => edits.removeChecklistItem(checklist!, i),
+                        },
+                      ])
+                    : void edits.toggleChecklistItem(checklist!, i),
               )}
-              <TextInput
-                ref={newItem}
-                onChangeText={setNewItemText}
-                placeholder={tr('note.newItem')}
-                returnKeyType="done"
-                onSubmitEditing={() => void addItem()}
-              />
+              {edits.canEdit ? (
+                <TextInput
+                  ref={newItem}
+                  onChangeText={setNewItemText}
+                  placeholder={tr('note.newItem')}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void addItem()}
+                />
+              ) : null}
             </FieldGroup.Section>
           )}
 
@@ -164,10 +169,10 @@ export default function NoteScreen() {
             <FieldGroup.Section title={tr('note.planned')}>
               {plannedDays.map((d) =>
                 infoRow(rt, {
-                  key: d.date,
+                  key: d.key,
                   icon: 'days',
                   label: tr('common.dayN', { n: d.number }),
-                  value: [formatDayLabel(d.date), d.name].filter(Boolean).join(' · '),
+                  value: [d.date ? formatDayLabel(d.date) : null, d.name].filter(Boolean).join(' · '),
                 }),
               )}
             </FieldGroup.Section>

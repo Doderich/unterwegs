@@ -249,7 +249,15 @@
     "sharedWith": "共有先",
     "tripDisappearsFromTheirPhones": "コレクションは相手のスマートフォンから消えます。",
     "userListNotAvailable": "ユーザー一覧は利用できません。",
-    "withdrawInvitation": "招待を取り消す"
+    "withdrawInvitation": "招待を取り消す",
+    "inviteToEdit": "編集者として招待",
+    "inviteToView": "閲覧者として招待",
+    "editorHint": "日程・場所・メモ・予約・ファイルを変更できます",
+    "viewerHint": "計画全体を見られますが、変更はできません",
+    "roleEditor": "編集可",
+    "roleViewer": "閲覧のみ",
+    "allowEditing": "編集を許可",
+    "viewOnly": "閲覧のみにする"
   },
   "common": {
     "accommodation": "宿泊先",
@@ -538,7 +546,8 @@
     "resort": "リゾート",
     "taxi": "タクシー",
     "train": "電車",
-    "villa": "ヴィラ"
+    "villa": "ヴィラ",
+    "motorcycle": "バイク"
   },
   "immich": {
     "album": "アルバム",
@@ -639,6 +648,7 @@
     "eGFood": "例: 🍜 グルメ",
     "editPlace": "場所を編集",
     "goesOntoPlanOfDay": "{n}日目({date})の日程に追加されます。",
+    "goesOntoPlanOfDayN": "{n}日目の日程に追加されます。",
     "includingVisitsPhotosAttachmentsPlan": "訪問、写真、添付ファイル、日程の項目を含みます。",
     "newCategory": "新しいカテゴリ…",
     "none": "なし",
@@ -652,7 +662,8 @@
     "tagsSeparatedByCommas": "タグ(カンマ区切り)",
     "wikipediaHasNoArticleOn": "Wikipedia に「{name}」の記事はありません。",
     "wikipediaNotReachable": "Wikipedia に接続できません",
-    "withPhotosWithoutVisitsAttachments": "写真あり、訪問と添付ファイルなし"
+    "withPhotosWithoutVisitsAttachments": "写真あり、訪問と添付ファイルなし",
+    "onlyOwnerChangesDetails": "この場所の名前、説明、カテゴリ、住所、公開設定を変更できるのは所有者だけです。"
   },
   "lodgingEdit": {
     "checkinFrom": "チェックイン開始",
@@ -1119,6 +1130,14 @@
     "wikipediaHasNoImageOf": "Wikipedia に「{name}」の画像はありません。",
     "wikipediaTapImageAddIt": "Wikipedia:画像をタップして追加"
   },
+  "wikipediaFill": {
+    "whichArticle": "どの記事ですか?",
+    "searchAnotherName": "別の名前で検索",
+    "searchWikipedia": "Wikipedia を検索",
+    "photoAddedOnSave": "「{title}」の写真は保存時に追加されます",
+    "tapToLeaveOut": "タップして外す",
+    "photoNotAdded": "Wikipedia の写真を追加できませんでした"
+  },
   "world": {
     "allCountries": "すべての国",
     "allLocationsOnMap": "地図上のすべての場所",
@@ -1309,5 +1328,8 @@
   },
   "travelTools": {
     "saveFailed": "保存できませんでした。もう一度お試しください。"
+  },
+  "dayNav": {
+    "day": "日目"
   }
 }

@@ -94,7 +94,7 @@ describe('objects and media', () => {
 describe('withCollectionFields', () => {
   it('drops itinerary items and days outside new dates, like the server', () => {
     const last = view.days.at(-1)!.date;
-    const secondLast = view.days.at(-2)!.date;
+    const secondLast = view.days.at(-2)!.date!;
     const before = collection.itinerary.filter((i) => i.date === last).length;
     expect(before).toBeGreaterThan(0);
     const next = withCollectionFields(collection, { end_date: secondLast });

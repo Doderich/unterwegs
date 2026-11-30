@@ -9,7 +9,9 @@ import { lodgingLabel } from './icons';
  * The stay summary for the night after `day`, distinguishing arrival, the nights in between and the departure:
  * "Check-in ab 15:00 · Hotel" / "Nacht 2 von 3 · Check-out morgen 10:00 · Hotel". In the lodging's own zone.
  */
-export function staySubtitle(l: Lodging, day: string, collectionZone: string): string {
+export function staySubtitle(l: Lodging, day: string | null, collectionZone: string): string {
+  // A day without a date (trip planned by number of days) has no night to count.
+  if (!day) return lodgingLabel(l.type);
   const tz = lodgingZone(l, collectionZone);
   const parts: string[] = [];
   const { checkIn, checkOut } = stayDates(l, collectionZone);

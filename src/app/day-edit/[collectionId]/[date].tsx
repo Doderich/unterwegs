@@ -11,7 +11,7 @@ import { useMarkdownEditor } from '@/ui/MarkdownEditor';
 import { formatLongDay } from '@/time/tz';
 import { useActionSheet } from '@/ui/ActionSheet';
 import { Sub } from '@/ui/Sub';
-import { addActions, entryActions } from '@/ui/dayPlan';
+import { addActions, dayLabel, entryActions } from '@/ui/dayPlan';
 import { entryRow } from '@/ui/entries';
 import { androidToolbarIcon } from '@/ui/icons';
 import { RowIcon, useRowTheme } from '@/ui/rows';
@@ -21,13 +21,14 @@ import { TextInput } from '@/ui/TextInput';
 
 /** Plan one day: name + description, reorder / move / remove entries, add notes, checklists and collection items. */
 export default function DayEditScreen() {
+  // `date`: the day's key (`dayKey.ts`), its date or `day-n` for a day without one.
   const { collectionId, date } = useLocalSearchParams<{ collectionId: string; date: string }>();
   const { view } = useCollectionView(collectionId);
   const edits = useCollectionEdits(view);
   const rt = useRowTheme();
   const colors = useColors();
   const sheet = useActionSheet(rt);
-  const day = view?.days.find((d) => d.date === date);
+  const day = view?.days.find((d) => d.key === date);
   const [name, setName] = useState(day?.name ?? '');
   const [description, setDescription] = useState(day?.description ?? '');
   const [saving, setSaving] = useState(false);
@@ -38,7 +39,7 @@ export default function DayEditScreen() {
   const done = async () => {
     if (dirty) {
       setSaving(true);
-      const saved = await edits.saveDay(day.date, name.trim(), description);
+      const saved = await edits.saveDay(day.key, name.trim(), description);
       setSaving(false);
       if (!saved) return;
     }
@@ -46,7 +47,7 @@ export default function DayEditScreen() {
   };
 
   const newChecklist = async () => {
-    const created = await edits.createChecklist(tr('common.newChecklist'), day.date);
+    const created = await edits.createChecklist(tr('common.newChecklist'), day.key);
     if (created)
       router.push({
         pathname: '/note/[collectionId]/[itemId]',
@@ -68,7 +69,7 @@ export default function DayEditScreen() {
       </Stack.Toolbar>
       <FormHost keyboardBar={markdown.keyboardBar}>
         <FieldGroup>
-          <FieldGroup.Section title={formatLongDay(day.date)}>
+          <FieldGroup.Section title={day.date ? formatLongDay(day.date) : dayLabel(day)}>
             <TextInput defaultValue={name} onChangeText={setName} placeholder={tr('dayEdit.titleOfDayEG')} />
             {markdown.row}
           </FieldGroup.Section>
@@ -93,7 +94,7 @@ export default function DayEditScreen() {
               colors={rt.listColors}
               leading={<RowIcon name="note" />}
               onPress={() =>
-                router.push({ pathname: '/note-edit/[collectionId]', params: { collectionId, day: day.date } })
+                router.push({ pathname: '/note-edit/[collectionId]', params: { collectionId, day: day.key } })
               }>
               {tr('common.newNote')}
             </ListItem>
@@ -104,7 +105,7 @@ export default function DayEditScreen() {
               colors={rt.listColors}
               leading={<RowIcon name="location" />}
               onPress={() =>
-                router.push({ pathname: '/location-edit/[collectionId]', params: { collectionId, day: day.date } })
+                router.push({ pathname: '/location-edit/[collectionId]', params: { collectionId, day: day.key } })
               }>
               {tr('common.newPlace')}
             </ListItem>
@@ -112,7 +113,10 @@ export default function DayEditScreen() {
               colors={rt.listColors}
               leading={<RowIcon name="lodging" />}
               onPress={() =>
-                router.push({ pathname: '/lodging-edit/[collectionId]', params: { collectionId, day: day.date } })
+                router.push({
+                  pathname: '/lodging-edit/[collectionId]',
+                  params: { collectionId, day: day.date ?? undefined },
+                })
               }>
               {tr('common.newStay')}
             </ListItem>
@@ -120,7 +124,10 @@ export default function DayEditScreen() {
               colors={rt.listColors}
               leading={<RowIcon name="train" />}
               onPress={() =>
-                router.push({ pathname: '/transport-edit/[collectionId]', params: { collectionId, day: day.date } })
+                router.push({
+                  pathname: '/transport-edit/[collectionId]',
+                  params: { collectionId, day: day.date ?? undefined },
+                })
               }>
               {tr('common.newConnection')}
             </ListItem>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import type { TransportationInput } from '@/api/client';
-import { findItem, useCollectionView } from '@/data/queries';
+import { findItem, useCollectionView, useCurrentApi } from '@/data/queries';
 import { zoneOn } from '@/data/selectors';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { confirmDeleteFromEditor, leaveAfterSave } from '@/ui/editorExit';
@@ -12,6 +12,7 @@ import { tr } from '@/i18n';
 import { FormHost } from '@/ui/FormHost';
 import { useMarkdownEditor } from '@/ui/MarkdownEditor';
 import { suggestionZones } from '@/time/suggestionZones';
+import { todayIn } from '@/time/today';
 import { deviceTimeZone, formatDateTime, formatDuration } from '@/time/tz';
 import { arrivalZone, departureZone } from '@/time/ownZone';
 import { utcToZoned } from '@/time/zonedInput';
@@ -32,6 +33,8 @@ import { TextInput } from '@/ui/TextInput';
 import { useZonedMoment } from '@/ui/zonedMoment';
 
 const TYPES = ['plane', 'train', 'bus', 'boat', 'car', 'bike', 'walking', 'other'];
+/** v0.14 adds the motorcycle; older servers refuse it. */
+const CURRENT_TYPES = ['plane', 'train', 'bus', 'boat', 'car', 'motorcycle', 'bike', 'walking', 'other'];
 
 type End = { place: string; code: string; latitude: number | null; longitude: number | null };
 
@@ -48,6 +51,7 @@ export default function TransportEditScreen() {
   }>();
   const { view } = useCollectionView(collectionId);
   const edits = useCollectionEdits(view);
+  const types = useCurrentApi() ? CURRENT_TYPES : TYPES;
   const rt = useRowTheme();
   const colors = useColors();
   const sheet = useActionSheet(rt);
@@ -59,7 +63,8 @@ export default function TransportEditScreen() {
     const fallbackZone = view ? zoneOn(view, day) : 'UTC';
     const startZone = departureZone(t ?? {}, fallbackZone);
     const endZone = arrivalZone(t ?? {}, fallbackZone);
-    const date = day ?? view?.days[0]?.date ?? '2000-01-01';
+    // A trip planned by number of days may have no dates yet: then today.
+    const date = day ?? view?.days[0]?.date ?? todayIn(startZone);
     return {
       startZone,
       endZone,
@@ -114,7 +119,11 @@ export default function TransportEditScreen() {
     label: tr('common.type'),
     value: type,
     onChange: setType,
-    options: TYPES.map((x) => ({ value: x, label: x === 'other' ? tr('common.other') : transportLabel(x) })),
+    // A type the server sent that the app doesn't list (a newer server) stays selectable.
+    options: [...types, ...(!type || types.includes(type) ? [] : [type])].map((x) => ({
+      value: x,
+      label: x === 'other' ? tr('common.other') : transportLabel(x),
+    })),
   });
   const startZoneSelect = useZoneSelect(rt, {
     label: tr('transportEdit.departureTimeZone'),

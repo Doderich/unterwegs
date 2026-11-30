@@ -91,8 +91,7 @@ function MapScreenContent() {
 
   const data = useMemo(() => (view ? mapData(view) : { points: [], lines: [] }), [view]);
   const mapDays = useMemo(
-    () =>
-      (view?.days ?? []).map((d) => ({ date: d.date, number: d.number, nightLodgingId: d.nightLodging?.id ?? null })),
+    () => (view?.days ?? []).map((d) => ({ key: d.key, number: d.number, nightLodgingId: d.nightLodging?.id ?? null })),
     [view],
   );
   // Colour by day, or one day with its stays and the places still open (docs/IPAD.md → The day map).
@@ -143,7 +142,7 @@ function MapScreenContent() {
     options: [
       { value: 'all', label: tr('map.wholeTrip') },
       ...(view?.days ?? []).map((d) => ({
-        value: d.date,
+        value: d.key,
         label: dayLabel(d),
       })),
     ],
@@ -168,7 +167,7 @@ function MapScreenContent() {
   const dayActions = (p: DayMapPoint) => {
     if (p.kind !== 'location' || !edits.canEdit) return [];
     const entryOn = (date: string) =>
-      view.days.find((d) => d.date === date)?.entries.find((e) => e.kind === 'location' && e.location.id === p.id);
+      view.days.find((d) => d.key === date)?.entries.find((e) => e.kind === 'location' && e.location.id === p.id);
     const chooseDay = (except: string | undefined, onPick: (target: Day) => unknown) =>
       daySheet.open(
         tr('common.whichDayConfirm'),
@@ -176,14 +175,14 @@ function MapScreenContent() {
       );
     const current = day !== 'all' ? day : p.dates.length === 1 ? p.dates[0] : undefined;
     const entry = current ? entryOn(current) : undefined;
-    const target = day !== 'all' ? view.days.find((d) => d.date === day) : undefined;
+    const target = day !== 'all' ? view.days.find((d) => d.key === day) : undefined;
     if (target && p.role === 'open')
       return [
         {
           key: 'put',
           icon: 'addToPlan' as const,
           label: tr('map.putOnDay', { day: dayLabel(target) }),
-          onPress: () => void edits.addToDay(target.date, 'location', p.id),
+          onPress: () => void edits.addToDay(target.key, 'location', p.id),
         },
       ];
     if (entry && current)
@@ -210,7 +209,7 @@ function MapScreenContent() {
         key: 'add',
         icon: 'addToPlan' as const,
         label: tr('days.addDay'),
-        onPress: () => chooseDay(undefined, (to) => edits.addToDay(to.date, 'location', p.id)),
+        onPress: () => chooseDay(undefined, (to) => edits.addToDay(to.key, 'location', p.id)),
       },
     ];
   };

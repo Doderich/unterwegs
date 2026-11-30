@@ -19,7 +19,7 @@ it('puts a note written offline on its day, after what was planned', () => {
       tempId: 'temp-n',
       input: { name: 'Snacks', content: '', date: null, links: [] },
     },
-    { ...base, id: 'b', type: 'addToDay', date: firstDay.date, contentType: 'note', objectId: 'temp-n' },
+    { ...base, id: 'b', type: 'addToDay', date: firstDay.key, contentType: 'note', objectId: 'temp-n' },
   ];
   const day = buildCollectionView(applyPending(collection, ops)).days[0];
   expect(day.entries.length).toBe(firstDay.entries.length + 1);

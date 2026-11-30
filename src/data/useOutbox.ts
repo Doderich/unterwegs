@@ -41,6 +41,7 @@ export function useOutboxSync() {
         copyName: (name) => tr('outbox.conflictCopyName', { name }),
         noteCopied: (name) => tr('outbox.conflictBody', { name }),
         fieldsKept: (name) => tr('outbox.fieldsKept', { name }),
+        dayN: (n) => tr('common.dayN', { n }),
       });
       if (!report) return;
       if (report.dropped.length > 0) {

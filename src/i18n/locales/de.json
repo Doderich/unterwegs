@@ -253,7 +253,15 @@
     "sharedWith": "Geteilt mit",
     "tripDisappearsFromTheirPhones": "Die Sammlung verschwindet von deren Handys.",
     "userListNotAvailable": "Die Nutzerliste ist nicht verfügbar.",
-    "withdrawInvitation": "Einladung zurückziehen"
+    "withdrawInvitation": "Einladung zurückziehen",
+    "inviteToEdit": "Einladen zum Bearbeiten",
+    "inviteToView": "Einladen zum Ansehen",
+    "editorHint": "Kann Tage, Orte, Notizen, Buchungen und Dateien ändern",
+    "viewerHint": "Kann den ganzen Plan lesen, aber nichts ändern",
+    "roleEditor": "Kann bearbeiten",
+    "roleViewer": "Kann nur ansehen",
+    "allowEditing": "Bearbeiten erlauben",
+    "viewOnly": "Nur ansehen lassen"
   },
   "common": {
     "accommodation": "Unterkunft",
@@ -555,7 +563,8 @@
     "resort": "Resort",
     "taxi": "Taxi",
     "train": "Zug",
-    "villa": "Villa"
+    "villa": "Villa",
+    "motorcycle": "Motorrad"
   },
   "immich": {
     "album": "Album",
@@ -658,6 +667,7 @@
     "eGFood": "z. B. 🍜 Essen",
     "editPlace": "Ort bearbeiten",
     "goesOntoPlanOfDay": "Kommt in den Plan von Tag {n} ({date}).",
+    "goesOntoPlanOfDayN": "Kommt in den Plan von Tag {n}.",
     "includingVisitsPhotosAttachmentsPlan": "Mit seinen Besuchen, Fotos, Anhängen und Einträgen im Tagesplan.",
     "newCategory": "Neue Kategorie…",
     "none": "Keine",
@@ -671,7 +681,8 @@
     "tagsSeparatedByCommas": "Schlagworte, durch Komma getrennt",
     "wikipediaHasNoArticleOn": "Wikipedia hat keinen Artikel zu „{name}“.",
     "wikipediaNotReachable": "Wikipedia nicht erreichbar",
-    "withPhotosWithoutVisitsAttachments": "Mit Fotos, ohne Besuche und Anhänge"
+    "withPhotosWithoutVisitsAttachments": "Mit Fotos, ohne Besuche und Anhänge",
+    "onlyOwnerChangesDetails": "Name, Beschreibung, Kategorie, Adresse und Sichtbarkeit dieses Orts kann nur sein Besitzer ändern."
   },
   "lodgingEdit": {
     "checkinFrom": "Check-in ab",
@@ -1147,6 +1158,14 @@
     "wikipediaHasNoImageOf": "Wikipedia hat kein Bild zu „{name}“.",
     "wikipediaTapImageAddIt": "Wikipedia: Bild antippen, um es hinzuzufügen"
   },
+  "wikipediaFill": {
+    "whichArticle": "Welcher Artikel?",
+    "searchAnotherName": "Unter anderem Namen suchen",
+    "searchWikipedia": "In Wikipedia suchen",
+    "photoAddedOnSave": "Foto aus „{title}“ kommt beim Sichern dazu",
+    "tapToLeaveOut": "Tippen, um es wegzulassen",
+    "photoNotAdded": "Foto aus Wikipedia nicht hinzugefügt"
+  },
   "world": {
     "allCountries": "Alle Länder",
     "allLocationsOnMap": "Alle Orte auf der Karte",
@@ -1351,5 +1370,8 @@
   },
   "travelTools": {
     "saveFailed": "Konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "dayNav": {
+    "day": "Tag"
   }
 }

@@ -1,6 +1,7 @@
 import type { NoteInput, UploadFile } from '@/api/client';
 
 import type { ChildKind } from './children';
+import type { DayKey } from '@/data/dayKey';
 
 /**
  * Edits made through the outbox (docs/adr/0016-offline-edits-through-an-outbox.md). Each is an *operation* ("tick
@@ -32,15 +33,16 @@ export type OutboxOp = OpBase &
     | { type: 'createChecklist'; tempId: string; name: string; date: string | null }
     | { type: 'createNote'; tempId: string; input: NoteInput }
     | { type: 'updateNote'; noteId: string; baseUpdatedAt: string | null; input: NoteInput }
-    | { type: 'addToDay'; date: string; contentType: PlanKind; objectId: string }
+    /** `date` on the day ops is the day's key (`dayKey.ts`): its date, or `day-n` for a day without one. */
+    | { type: 'addToDay'; date: DayKey; contentType: PlanKind; objectId: string }
     | { type: 'visitToday'; tempId: string; locationId: string; date: string; timezone: string }
     | { type: 'rate'; locationId: string; rating: number | null }
     /** The day's itinerary items in this order. */
-    | { type: 'reorderDay'; date: string; order: string[] }
-    | { type: 'moveToDay'; itemId: string; date: string }
+    | { type: 'reorderDay'; date: DayKey; order: string[] }
+    | { type: 'moveToDay'; itemId: string; date: DayKey }
     | { type: 'removeFromDay'; itemId: string }
     /** `base`: the values before the edit, for the fields in `patch`. */
-    | { type: 'saveDay'; date: string; patch: Fields; base: Fields }
+    | { type: 'saveDay'; date: DayKey; patch: Fields; base: Fields }
     | { type: 'createObject'; objectKind: ObjectKind; tempId: string; input: Fields }
     | { type: 'updateObject'; objectKind: ObjectKind; objectId: string; patch: Fields; base: Fields }
     | { type: 'deleteObject'; objectKind: PlanKind; objectId: string }
@@ -81,6 +83,8 @@ export type ConflictTexts = {
   noteCopied: (copyName: string) => string;
   /** Someone else changed the same fields of `name`; theirs were kept. */
   fieldsKept: (name: string) => string;
+  /** "Day 3": a day without a name or date. */
+  dayN: (n: number) => string;
 };
 
 export type SendResult =

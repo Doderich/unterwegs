@@ -8,7 +8,7 @@ import { dayChoices, dayHeading, dayLabel, entryActions } from '../dayPlan';
 jest.mock('../entries', () => ({ openEntryDetail: jest.fn(), openNote: jest.fn() }));
 
 const day = (date: string, number: number, name: string | null, entries: DayEntry[]): Day =>
-  ({ date, number, name, description: null, entries }) as Day;
+  ({ key: date, date, number, name, description: null, entries }) as Day;
 
 const note = (id: string, itineraryId: string | null): DayEntry =>
   ({ key: id, startUtc: null, itineraryId, kind: 'note', note: { id, name: 'Note' } }) as DayEntry;

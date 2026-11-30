@@ -2,6 +2,7 @@ import { FieldGroup, Icon, ListItem } from '@expo/ui';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, Share } from 'react-native';
 
+import type { CollaboratorRole } from '@/api/client';
 import { useClient } from '@/auth/session';
 import { useCollectionView, usePublicUsers } from '@/data/queries';
 import { isOwner } from '@/data/selectors';
@@ -37,20 +38,36 @@ export default function CollectionShareScreen() {
 
   const publicLink = `${client.baseUrl}/collections/${encodeURIComponent(collectionId)}`;
   const members = collection.collaborators.filter((c) => !c.is_owner);
+  // v0.14 gives every collaborator a role (the owner's is `owner`); older servers have none.
+  const hasRoles = collection.collaborators.some((c) => c.role);
+  const roleText = (role: string | null | undefined) =>
+    role === 'viewer' ? tr('collectionShare.roleViewer') : tr('collectionShare.roleEditor');
   const memberIds = new Set(collection.collaborators.map((c) => c.uuid));
   const candidates = (users.data ?? []).filter((u) => !memberIds.has(u.uuid));
 
+  const send = async (uuid: string, name: string, role?: CollaboratorRole) => {
+    const ok = await actions.share(collectionId, uuid, role);
+    if (ok) Alert.alert(tr('collectionShare.invitationSent'), tr('collectionShare.nameWillSeeTripOnce', { name }));
+  };
+
   const invite = (uuid: string, name: string) =>
     sheet.open(name, [
-      {
-        label: tr('collectionShare.invite'),
-        icon: 'personAdd',
-        onPress: async () => {
-          const ok = await actions.share(collectionId, uuid);
-          if (ok)
-            Alert.alert(tr('collectionShare.invitationSent'), tr('collectionShare.nameWillSeeTripOnce', { name }));
-        },
-      },
+      ...(hasRoles
+        ? [
+            {
+              label: tr('collectionShare.inviteToEdit'),
+              hint: tr('collectionShare.editorHint'),
+              icon: 'personAdd' as const,
+              onPress: () => send(uuid, name, 'editor'),
+            },
+            {
+              label: tr('collectionShare.inviteToView'),
+              hint: tr('collectionShare.viewerHint'),
+              icon: 'personAdd' as const,
+              onPress: () => send(uuid, name, 'viewer'),
+            },
+          ]
+        : [{ label: tr('collectionShare.invite'), icon: 'personAdd' as const, onPress: () => send(uuid, name) }]),
       {
         label: tr('collectionShare.withdrawInvitation'),
         icon: 'personRemove',
@@ -68,6 +85,32 @@ export default function CollectionShareScreen() {
       ],
     );
 
+  /** With roles: change what the collaborator may do, or remove them. */
+  const manage = (uuid: string, name: string, role: string | null | undefined) =>
+    hasRoles
+      ? sheet.open(name, [
+          role === 'viewer'
+            ? {
+                label: tr('collectionShare.allowEditing'),
+                hint: tr('collectionShare.editorHint'),
+                icon: 'edit',
+                onPress: () => actions.setRole(collectionId, uuid, 'editor'),
+              }
+            : {
+                label: tr('collectionShare.viewOnly'),
+                hint: tr('collectionShare.viewerHint'),
+                icon: 'visit',
+                onPress: () => actions.setRole(collectionId, uuid, 'viewer'),
+              },
+          {
+            label: tr('common.remove'),
+            icon: 'personRemove',
+            destructive: true,
+            onPress: () => remove(uuid, name),
+          },
+        ])
+      : remove(uuid, name);
+
   return (
     <>
       <Stack.Screen options={{ title: tr('common.share') }} />
@@ -82,8 +125,8 @@ export default function CollectionShareScreen() {
                   key={m.uuid}
                   colors={rt.listColors}
                   leading={<RowIcon name="group" />}
-                  supportingText={<Sub>{m.username}</Sub>}
-                  onPress={actions.online ? () => remove(m.uuid, fullName(m)) : undefined}>
+                  supportingText={<Sub>{hasRoles ? `${m.username} · ${roleText(m.role)}` : m.username}</Sub>}
+                  onPress={actions.online ? () => manage(m.uuid, fullName(m), m.role) : undefined}>
                   {fullName(m)}
                 </ListItem>
               ))

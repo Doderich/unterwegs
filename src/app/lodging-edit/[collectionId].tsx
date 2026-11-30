@@ -13,6 +13,7 @@ import { FormHost } from '@/ui/FormHost';
 import { useMarkdownEditor } from '@/ui/MarkdownEditor';
 import { useInitialInputFocus } from '@/ui/useInitialInputFocus';
 import { suggestionZones } from '@/time/suggestionZones';
+import { todayIn } from '@/time/today';
 import { deviceTimeZone, formatDateTime } from '@/time/tz';
 import { endsAfterStart, utcToZoned } from '@/time/zonedInput';
 import { useActionSheet } from '@/ui/ActionSheet';
@@ -64,7 +65,8 @@ export default function LodgingEditScreen() {
 
   const init = (() => {
     const zone = lodging?.timezone ?? (view ? zoneOn(view, day) : 'UTC');
-    const inDate = day ?? view?.days[0]?.date ?? '2000-01-01';
+    // A trip planned by number of days may have no dates yet: then today.
+    const inDate = day ?? view?.days[0]?.date ?? todayIn(zone);
     const checkIn = lodging?.check_in ? utcToZoned(lodging.check_in, zone) : { date: inDate, time: '15:00' };
     const checkOut = lodging?.check_out
       ? utcToZoned(lodging.check_out, zone)
