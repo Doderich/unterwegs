@@ -1,0 +1,41 @@
+src/data/__tests__/selectors.test.ts
+  s_dabee5070ffd60::t_ea69ce64ae3f66 282-323
+docs/SERVER.md
+  s_dabee5070ffd60::t_1b63e5cbe5cd4a 105-120
+src/i18n/locales/ja.json
+  s_dabee5070ffd60::t_460677cb097958 665-666
+src/screens/PlaceEditor.tsx
+  s_dabee5070ffd60::t_420ae6f84c778b 250-254,262-310,313-322,331-338
+  s_dabee5070ffd60::t_460677cb097958 11-12,25,39,245-249,255-261,311-312,355
+  s_dabee5070ffd60::t_e6c72fc81cbe61 40-41
+src/data/selectors.ts
+  s_dabee5070ffd60::t_791070ccb3e7d9 319-340
+src/i18n/locales/en.json
+  s_dabee5070ffd60::t_460677cb097958 684-685
+src/api/schemas.ts
+  s_dabee5070ffd60::t_791070ccb3e7d9 105-113
+GLOSSARY.md
+  s_dabee5070ffd60::t_1b63e5cbe5cd4a 23
+src/app/location-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_d3f097cddbb3a5 8-9,50,206-211,228-233,257
+  s_dabee5070ffd60::t_9dbc7d82d10d62 234,256,265-271,284-285,291-292,301-302,309-313
+  s_dabee5070ffd60::t_420ae6f84c778b 235-255,286-290
+src/i18n/locales/de.json
+  s_dabee5070ffd60::t_460677cb097958 684-685
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07f9e151c8040e01a59ea139cb14b8791d47c821",
+  "prompts": {},
+  "sessions": {
+    "s_dabee5070ffd60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c9057b2-8c00-45d3-853a-a11f1efe9701",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
