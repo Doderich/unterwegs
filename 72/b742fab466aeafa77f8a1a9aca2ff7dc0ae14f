@@ -1,0 +1,179 @@
+src/ui/__tests__/forms.test.ts
+  s_dabee5070ffd60::t_2d42cab8ffc00e 74-78
+  s_dabee5070ffd60::t_9953947acebb1f 1-11,64-73,79-87
+src/data/dayKey.ts
+  s_dabee5070ffd60::t_9a9d268ccd7131 1-3,5-8,10,12-13,15-26,28-46
+  s_dabee5070ffd60::t_d412ad69de5959 4,9,11,14,27
+src/data/dayMap.ts
+  s_dabee5070ffd60::t_68b54226882b5e 24-25,28,41
+src/i18n/locales/en.json
+  s_dabee5070ffd60::t_04a3b420bab2f4 1364-1366
+  s_dabee5070ffd60::t_eafc701ea278a1 256-264
+  s_dabee5070ffd60::t_4aa5c24e07e218 566-567
+  s_dabee5070ffd60::t_69cc60147af73b 670
+src/i18n/locales/ja.json
+  s_dabee5070ffd60::t_04a3b420bab2f4 1322-1324
+  s_dabee5070ffd60::t_4aa5c24e07e218 549-550
+  s_dabee5070ffd60::t_69cc60147af73b 651
+  s_dabee5070ffd60::t_eafc701ea278a1 252-260
+src/app/note/[collectionId]/[itemId].tsx
+  s_dabee5070ffd60::t_224fae44220d38 172,175
+  s_dabee5070ffd60::t_0e19fe937c22c3 86-87,133-135,156-164
+  s_dabee5070ffd60::t_aee4e4db45be7e 136-154
+src/data/__tests__/dayMap.test.ts
+  s_dabee5070ffd60::t_59568d1f249f4b 16-18
+src/app/transport-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_7a51ef0388a556 7,36-37,54,122
+  s_dabee5070ffd60::t_6d18b90a5d1941 15,66-67
+  s_dabee5070ffd60::t_61563e49b09d0a 123-126
+src/ui/__tests__/dayPlan.test.ts
+  s_dabee5070ffd60::t_1c27e1143acfb2 11
+src/data/outbox/types.ts
+  s_dabee5070ffd60::t_d412ad69de5959 36
+  s_dabee5070ffd60::t_9e327f9b329f40 4,37,41-42,45
+  s_dabee5070ffd60::t_41ddca69ad0079 86-87
+src/app/note-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_69cc60147af73b 6,25,39,50-51
+src/data/useCollectionEdits.ts
+  s_dabee5070ffd60::t_570953984780c0 423
+  s_dabee5070ffd60::t_9e327f9b329f40 28,107,112-113,206-207,209,219-220,417-420,427,430
+  s_dabee5070ffd60::t_d9c8a6f627e40c 46,63-64
+src/data/outbox/kinds.ts
+  s_dabee5070ffd60::t_9e327f9b329f40 3,162,170-171,177,260,282,285-286,292
+  s_dabee5070ffd60::t_570953984780c0 308-310
+src/app/day-edit/[collectionId]/[date].tsx
+  s_dabee5070ffd60::t_570953984780c0 116-119,127-130
+  s_dabee5070ffd60::t_69cc60147af73b 14,24,31,42,50,72,97,108
+src/ui/CollectionHeader.tsx
+  s_dabee5070ffd60::t_358f301b07e136 8,274-288
+  s_dabee5070ffd60::t_24b7221a2cd018 7,157,178,181-182,199,209
+src/ui/DayNav.tsx
+  s_dabee5070ffd60::t_04a3b420bab2f4 24-25,48-50,58,91,94-95,99,104
+src/ui/entries.tsx
+  s_dabee5070ffd60::t_7549e58f501b14 104-105
+src/__e2e__/offlineSync.e2e.test.ts
+  s_dabee5070ffd60::t_41ddca69ad0079 26
+src/data/outbox/__fixtures__/fakes.ts
+  s_dabee5070ffd60::t_41ddca69ad0079 12
+src/data/__tests__/locationSchedule.test.ts
+  s_dabee5070ffd60::t_1c27e1143acfb2 8
+src/api/client.ts
+  s_dabee5070ffd60::t_38feb08c405f44 8
+  s_dabee5070ffd60::t_d412ad69de5959 613
+  s_dabee5070ffd60::t_31fd40f43426af 594,597,614,622-630,633,638,641-643
+  s_dabee5070ffd60::t_868d4634e5ccf5 61-62,769-770,772,774,776-778
+GLOSSARY.md
+  s_dabee5070ffd60::t_868d4634e5ccf5 26,29-30
+  s_dabee5070ffd60::t_56c019d98fe25c 31
+src/ui/formValues.ts
+  s_dabee5070ffd60::t_61563e49b09d0a 59-78
+  s_dabee5070ffd60::t_d429de35b33782 2-4,54-58,79-89
+src/data/outbox/__tests__/overlay.test.ts
+  s_dabee5070ffd60::t_59568d1f249f4b 22
+src/app/location-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_69cc60147af73b 35,203,248,251-253
+src/data/__tests__/edits.test.ts
+  s_dabee5070ffd60::t_59568d1f249f4b 97
+src/data/locationSchedule.ts
+  s_dabee5070ffd60::t_224fae44220d38 5,18-21,35-36,39,52-53,61
+src/data/__tests__/selectors.test.ts
+  s_dabee5070ffd60::t_2dc6a986dee7ee 254-281
+src/data/selectors.ts
+  s_dabee5070ffd60::t_d412ad69de5959 52
+  s_dabee5070ffd60::t_570953984780c0 229-234
+  s_dabee5070ffd60::t_6fca9f81fd1f13 8,193-194,196
+  s_dabee5070ffd60::t_d9c8a6f627e40c 290,294-302,320
+  s_dabee5070ffd60::t_9c091e7e087ed0 9,53-55,76-81,83-85,105-110,118,126-127,207,210-211,214-216,218,336-337,363,381,385
+src/app/collection-share/[collectionId].tsx
+  s_dabee5070ffd60::t_eafc701ea278a1 5,41-44,48-52,55-70,88-101,103-113,128-129
+  s_dabee5070ffd60::t_aee4e4db45be7e 102
+src/data/queries.ts
+  s_dabee5070ffd60::t_4aa5c24e07e218 47-60
+src/data/outbox/lookups.ts
+  s_dabee5070ffd60::t_9e327f9b329f40 6,46,48,54-55
+src/app/collection/[id]/map/index.tsx
+  s_dabee5070ffd60::t_8b930bf7705641 145,170,178,185,212
+  s_dabee5070ffd60::t_570953984780c0 94
+docs/research/adventurelog-0.14-compat.md
+  s_dabee5070ffd60::t_d41fb057e67951 7
+src/glances/compute.ts
+  s_dabee5070ffd60::t_4aa5c24e07e218 98,103
+src/ui/dayPlan.ts
+  s_dabee5070ffd60::t_68b54226882b5e 13-16,29,35,71,100,123
+  s_dabee5070ffd60::t_570953984780c0 3,21-24
+src/data/outbox/__tests__/model.test.ts
+  s_dabee5070ffd60::t_41ddca69ad0079 61
+src/screens/DaysScreen.tsx
+  s_dabee5070ffd60::t_224fae44220d38 52,98
+src/ui/Today.tsx
+  s_dabee5070ffd60::t_d9c8a6f627e40c 11,184-185
+  s_dabee5070ffd60::t_41ddca69ad0079 206
+  s_dabee5070ffd60::t_04a3b420bab2f4 48-49,52-63,66,81,88,135,137,163-165,192
+  s_dabee5070ffd60::t_570953984780c0 5
+src/data/useOutbox.ts
+  s_dabee5070ffd60::t_41ddca69ad0079 44
+src/ui/icons.ts
+  s_dabee5070ffd60::t_4aa5c24e07e218 136,155
+src/data/edits.ts
+  s_dabee5070ffd60::t_9e327f9b329f40 15,106-107,110-111,115,118,143-144,156,165
+src/data/__tests__/dayKey.test.ts
+  s_dabee5070ffd60::t_c8ce0bb6082edd 1-112
+src/i18n/locales/de.json
+  s_dabee5070ffd60::t_eafc701ea278a1 256-264
+  s_dabee5070ffd60::t_69cc60147af73b 670
+  s_dabee5070ffd60::t_4aa5c24e07e218 566-567
+  s_dabee5070ffd60::t_04a3b420bab2f4 1364-1366
+src/app/account/index.tsx
+  s_dabee5070ffd60::t_61563e49b09d0a 9,13,58
+  s_dabee5070ffd60::t_d429de35b33782 78
+src/data/useCollectionsActions.ts
+  s_dabee5070ffd60::t_868d4634e5ccf5 40-43
+  s_dabee5070ffd60::t_2d198266def27b 3
+docs/ROADMAP.md
+  s_dabee5070ffd60::t_e764bb1c8d02dc 49-50
+src/data/queryKeys.ts
+  s_dabee5070ffd60::t_4aa5c24e07e218 18
+src/ui/stay.ts
+  s_dabee5070ffd60::t_7549e58f501b14 12-14
+src/app/lodging-edit/[collectionId].tsx
+  s_dabee5070ffd60::t_6d18b90a5d1941 16,68-69
+src/api/schemas.ts
+  s_dabee5070ffd60::t_d9c8a6f627e40c 212-222,256-257
+  s_dabee5070ffd60::t_9a9d268ccd7131 181-182,197-198
+src/data/collectionSearch.ts
+  s_dabee5070ffd60::t_224fae44220d38 194
+src/app/location/[collectionId]/[itemId].tsx
+  s_dabee5070ffd60::t_570953984780c0 433
+  s_dabee5070ffd60::t_224fae44220d38 171,428,432
+src/api/__tests__/client.test.ts
+  s_dabee5070ffd60::t_c8ce0bb6082edd 764-770
+  s_dabee5070ffd60::t_2dc6a986dee7ee 743-752
+  s_dabee5070ffd60::t_2d42cab8ffc00e 8,784-792
+  s_dabee5070ffd60::t_b9e9eb16a8b957 742,753-763,771-783,793
+scripts/store-screenshots/frame.mjs
+  s_c7e6f258c82346::t_45b877b6514043 43-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72b742fab466aeafa77f8a1a9aca2ff7dc0ae14f",
+  "prompts": {},
+  "sessions": {
+    "s_c7e6f258c82346": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab3e1da4-47d4-46aa-a83d-0aea777b2365",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    },
+    "s_dabee5070ffd60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c9057b2-8c00-45d3-853a-a11f1efe9701",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
