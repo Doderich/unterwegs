@@ -1,0 +1,30 @@
+src/i18n/locales/ja.json
+  s_862a8a870160b0::t_9299c279977a13 545-546
+src/ui/placement.ts
+  s_862a8a870160b0::t_516aef66df0b04 6
+  s_862a8a870160b0::t_791774519c0786 17
+src/i18n/locales/de.json
+  s_862a8a870160b0::t_9299c279977a13 557-558
+src/app/collection-share/[collectionId].tsx
+  s_862a8a870160b0::t_6ac7ff3970149c 236-241
+src/data/__tests__/dayPlanV014.test.ts
+  s_862a8a870160b0::t_bdeecd52a89f5d 41,91
+src/i18n/locales/en.json
+  s_862a8a870160b0::t_9299c279977a13 557-558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da71bc69696e16579b65a0464d9abdae443e9119",
+  "prompts": {},
+  "sessions": {
+    "s_862a8a870160b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c258958-5a3e-40e9-96ba-a3c4b091de12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Malte Budig <100218844+Doderich@users.noreply.github.com>"
+    }
+  }
+}
