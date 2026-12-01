@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import type { CollaboratorRole, CollectionInput, UploadFile } from '@/api/client';
+import type { CollaboratorRole, CollectionInput, StoryGroup, StoryVisibility, UploadFile } from '@/api/client';
 import { useClient } from '@/auth/session';
 import { tr } from '@/i18n';
 
@@ -50,6 +50,17 @@ export function useCollectionsActions() {
       /** Public: readable on the website without an account; cascades to the collection's items. */
       setPublic: (collectionId: string, isPublic: boolean) =>
         run(() => client.edit.updateCollection(collectionId, { is_public: isPublic }), collectionId),
+      /** v0.14: who reads the published story (replaces "public"). */
+      setVisibility: (collectionId: string, visibility: StoryVisibility) =>
+        run(() => client.edit.updateCollection(collectionId, { visibility }), collectionId),
+      /** v0.14: what story readers see; all groups, so a missing one isn't turned off by omission. */
+      setStoryGroups: (collectionId: string, groups: Record<StoryGroup, boolean>) =>
+        run(() => client.edit.updateCollection(collectionId, { story_groups: groups }), collectionId),
+      /** v0.14: a link for people without an account; resolves to the sharing settings with it. */
+      createGuestLink: (collectionId: string, role: CollaboratorRole, label: string, expiresAt: string | null) =>
+        run(() => client.edit.createGuestLink(collectionId, { role, label, expires_at: expiresAt }), collectionId),
+      revokeGuestLink: (collectionId: string, linkId: string) =>
+        run(() => ok(client.edit.revokeGuestLink(collectionId, linkId)), collectionId),
       deleteCollection: (collectionId: string) => run(() => ok(client.edit.deleteCollection(collectionId))),
       importCollection: (file: UploadFile) => run(() => client.edit.importCollection(file)),
       /** Owner only. Names the copy "… (Kopie)"; when only the renaming fails it keeps "Copy of …". */

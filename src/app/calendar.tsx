@@ -111,13 +111,17 @@ function openEvent(e: AgendaEvent): (() => void) | undefined {
   if (!collectionId) return undefined;
   if (e.type === 'collection') return () => router.push({ pathname: '/collection/[id]', params: { id: collectionId } });
   if (!itemId) return undefined;
-  if (e.type === 'visit')
+  // A stop planned on a trip day (v0.14) is its place.
+  if (e.type === 'visit' || e.type === 'stop')
     return () => router.push({ pathname: '/location/[collectionId]/[itemId]', params: { collectionId, itemId } });
   if (e.type === 'lodging')
     return () => router.push({ pathname: '/lodging/[collectionId]/[itemId]', params: { collectionId, itemId } });
   if (e.type === 'transportation')
     return () => router.push({ pathname: '/transport/[collectionId]/[itemId]', params: { collectionId, itemId } });
-  if (e.type === 'note')
+  if (e.type === 'note' || e.type === 'checklist')
     return () => router.push({ pathname: '/note/[collectionId]/[itemId]', params: { collectionId, itemId } });
+  // An activity on a trip day (v0.14): its collection's days.
+  if (e.type === 'activity')
+    return () => router.push({ pathname: '/collection/[id]/days', params: { id: collectionId } });
   return undefined;
 }

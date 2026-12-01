@@ -1,5 +1,6 @@
-import type { ApiClient } from '@/api/client';
-import type { Collection } from '@/api/schemas';
+import { PreconditionFailedError, type ApiClient, type WriteOptions } from '@/api/client';
+import { checklistSchema, type Collection } from '@/api/schemas';
+import { etagFor, isUuid } from '@/api/sync';
 import { dayKey, itemDayKey, keyDate, keyIndex } from '@/data/dayKey';
 
 import {
@@ -39,7 +40,46 @@ import {
   type SendResult,
 } from './types';
 
-export type SendContext = { client: ApiClient; texts: ConflictTexts };
+/**
+ * What the server offers (v0.14, `src/api/sync.ts`): `conditional`, writes refused with 412 when the record changed
+ * since the version they are based on; `clientIds`, new records keep the id the app gave them. Both false on v0.13.
+ */
+export type ServerCaps = { conditional: boolean; clientIds: boolean };
+export type SendContext = { client: ApiClient; texts: ConflictTexts; caps?: ServerCaps };
+
+/** The client-chosen id for a record created offline, when the server takes it. */
+const clientId = (ctx: SendContext, tempId: string) => (ctx.caps?.clientIds && isUuid(tempId) ? tempId : undefined);
+
+/** `If-Match` for the version of a record the edit was merged with. */
+const basedOn = (ctx: SendContext, record: Fields | null | undefined): WriteOptions =>
+  ctx.caps?.conditional ? { ifMatch: etagFor(record?.updated_at as string | null | undefined) } : {};
+
+/**
+ * Merges an edit with the record as the server has it and writes what is left, based on that version. On v0.14 a
+ * write that crossed another one is refused (412) with the record as it is now: merged with that and sent again, so
+ * the field rule always compares with what is really there. Returns the fields kept from someone else.
+ */
+async function mergeAndWrite(
+  ctx: SendContext,
+  server: Fields,
+  patch: Fields,
+  base: Fields,
+  write: (send: Fields, server: Fields, options: WriteOptions) => Promise<unknown>,
+  /** The 412's record in the shape `server` has. */
+  reread: (current: Fields) => Fields = (current) => current,
+): Promise<string[]> {
+  for (let attempt = 0; ; attempt++) {
+    const { send, kept } = mergeFields(server, patch, base);
+    if (Object.keys(send).length === 0) return kept;
+    try {
+      await write(send, server, basedOn(ctx, server));
+      return kept;
+    } catch (e) {
+      if (!(e instanceof PreconditionFailedError) || !e.current || attempt >= 2) throw e;
+      server = reread(e.current);
+    }
+  }
+}
 
 /**
  * Everything the outbox needs to know about one kind of edit, in one place. Adding a kind is one entry here; the
@@ -86,16 +126,30 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       const checklist = t.checklists.find((c) => c.id === op.checklistId);
       return checklist ? withChecklist(t, applyChecklistChange(checklist, op.change)) : t;
     },
-    async send({ client }, op, fresh) {
-      const checklist = fresh.checklists.find((c) => c.id === op.checklistId);
+    async send(ctx, op, fresh) {
+      let checklist = fresh.checklists.find((c) => c.id === op.checklistId);
       if (!checklist) return skipped;
-      const next = applyChecklistChange(checklist, op.change);
-      await client.edit.updateChecklist(checklist.id, {
-        collection: op.collectionId,
-        name: next.name,
-        items: next.items.map((i) => ({ name: i.name, is_checked: !!i.is_checked })),
-      });
-      return sent();
+      // On v0.14 the change is applied to the list as it is at that moment: a tick from someone else in between
+      // is never undone by sending an older list.
+      for (let attempt = 0; ; attempt++) {
+        const next = applyChecklistChange(checklist, op.change);
+        try {
+          await ctx.client.edit.updateChecklist(
+            checklist.id,
+            {
+              collection: op.collectionId,
+              name: next.name,
+              items: next.items.map((i) => ({ name: i.name, is_checked: !!i.is_checked })),
+            },
+            basedOn(ctx, checklist),
+          );
+          return sent();
+        } catch (e) {
+          const current = e instanceof PreconditionFailedError ? checklistSchema.safeParse(e.current) : null;
+          if (!current?.success || attempt >= 2) throw e;
+          checklist = current.data;
+        }
+      }
     },
     needs: (op) => [op.checklistId],
   },
@@ -105,12 +159,16 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       t.checklists.some((c) => c.id === op.tempId)
         ? t
         : withChecklist(t, { id: op.tempId, name: op.name, date: op.date, items: [] }),
-    async send({ client }, op, fresh) {
-      // A retry after a lost answer: the list may already be there.
+    async send(ctx, op, fresh) {
+      const id = clientId(ctx, op.tempId);
+      // A retry after a lost answer: the list may already be there (with a client id the server knows that).
       const existing =
-        op.attempts > 0 ? fresh.checklists.find((c) => c.name === op.name && (c.date ?? null) === op.date) : null;
+        !id && op.attempts > 0
+          ? fresh.checklists.find((c) => c.name === op.name && (c.date ?? null) === op.date)
+          : null;
       const saved =
-        existing ?? (await client.edit.createChecklist({ name: op.name, items: [], collection: op.collectionId }));
+        existing ??
+        (await ctx.client.edit.createChecklist({ name: op.name, items: [], collection: op.collectionId }, { id }));
       return sent({ tempId: op.tempId, id: saved.id });
     },
     needs: () => [],
@@ -119,12 +177,14 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
 
   createNote: {
     show: (t, op) => withNote(t, { id: op.tempId, ...op.input }),
-    async send({ client }, op, fresh) {
+    async send(ctx, op, fresh) {
+      const id = clientId(ctx, op.tempId);
       const existing =
-        op.attempts > 0
+        !id && op.attempts > 0
           ? fresh.notes.find((n) => n.name === op.input.name && (n.content ?? '') === op.input.content)
           : null;
-      const saved = existing ?? (await client.edit.createNote({ ...op.input, collection: op.collectionId }));
+      const saved =
+        existing ?? (await ctx.client.edit.createNote({ ...op.input, collection: op.collectionId }, { id }));
       return sent({ tempId: op.tempId, id: saved.id });
     },
     needs: () => [],
@@ -136,15 +196,31 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       const note = t.notes.find((n) => n.id === op.noteId);
       return note ? withNote(t, { ...note, ...op.input }) : t;
     },
-    async send({ client, texts }, op, fresh) {
+    async send(ctx, op, fresh) {
+      const { client, texts } = ctx;
       const note = fresh.notes.find((n) => n.id === op.noteId);
       if (!note) return skipped;
-      if (op.baseUpdatedAt && note.updated_at && note.updated_at !== op.baseUpdatedAt) {
-        // Someone else changed it meanwhile: keep both texts instead of overwriting theirs.
+      // Someone else changed it meanwhile: keep both texts instead of overwriting theirs.
+      const keepBoth = async (): Promise<SendResult> => {
         const copyName = texts.copyName(op.input.name);
         await client.edit.createNote({ ...op.input, name: copyName, collection: op.collectionId });
         return { status: 'conflict', notice: texts.noteCopied(copyName) };
+      };
+      if (ctx.caps?.conditional && op.baseUpdatedAt) {
+        // v0.14 decides: the write goes through only on the version the edit started from.
+        try {
+          await client.edit.updateNote(
+            op.noteId,
+            { ...op.input, collection: op.collectionId },
+            { ifMatch: etagFor(op.baseUpdatedAt) },
+          );
+          return sent();
+        } catch (e) {
+          if (e instanceof PreconditionFailedError) return keepBoth();
+          throw e;
+        }
       }
+      if (op.baseUpdatedAt && note.updated_at && note.updated_at !== op.baseUpdatedAt) return keepBoth();
       await client.edit.updateNote(op.noteId, { ...op.input, collection: op.collectionId });
       return sent();
     },
@@ -206,15 +282,14 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
             },
             op.locationId,
           ),
-    async send({ client }, op, fresh) {
+    async send(ctx, op, fresh) {
       if (!fresh.locations.some((l) => l.id === op.locationId)) return skipped;
-      if (hasVisitOn(fresh, op.locationId, op.date)) return skipped;
-      const saved = await client.edit.addVisit({
-        location: op.locationId,
-        start_date: op.date,
-        end_date: op.date,
-        timezone: op.timezone,
-      });
+      const id = clientId(ctx, op.tempId);
+      if (!id && hasVisitOn(fresh, op.locationId, op.date)) return skipped;
+      const saved = await ctx.client.edit.addVisit(
+        { location: op.locationId, start_date: op.date, end_date: op.date, timezone: op.timezone },
+        { id },
+      );
       return sent({ tempId: op.tempId, id: saved.id });
     },
     needs: (op) => [op.locationId],
@@ -324,16 +399,18 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
             ...shownFields(op.objectKind, op.input),
             id: op.tempId,
           }),
-    async send({ client }, op, fresh) {
-      const existing = op.attempts > 0 ? alreadyCreated(fresh, op.objectKind, op.input) : undefined;
+    async send(ctx, op, fresh) {
+      const { client } = ctx;
+      const id = clientId(ctx, op.tempId);
+      const existing = !id && op.attempts > 0 ? alreadyCreated(fresh, op.objectKind, op.input) : undefined;
       if (existing) return sent({ tempId: op.tempId, id: existing.id });
       const input = { ...op.input, collection: op.collectionId } as never;
       const saved =
         op.objectKind === 'lodging'
-          ? await client.edit.createLodging(input)
+          ? await client.edit.createLodging(input, { id })
           : op.objectKind === 'transportation'
-            ? await client.edit.createTransportation(input)
-            : await client.edit.createLocation(input);
+            ? await client.edit.createTransportation(input, { id })
+            : await client.edit.createLocation(input, { id });
       // The server sets a new location's `is_public` from its collections; a wanted "public" needs a second write.
       if (op.objectKind === 'location' && op.input.is_public && !(saved as { is_public?: boolean | null }).is_public)
         await client.edit.updateLocation(saved.id, { name: saved.name, is_public: true });
@@ -348,24 +425,22 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       const current = findObject(t, op.objectKind, op.objectId);
       return current ? withObject(t, op.objectKind, { ...current, ...shownFields(op.objectKind, op.patch) }) : t;
     },
-    async send({ client, texts }, op, fresh) {
+    async send(ctx, op, fresh) {
+      const { client, texts } = ctx;
       const current = findObject(fresh, op.objectKind, op.objectId);
       if (!current) return skipped;
-      const { send, kept } = mergeFields(current, op.patch, op.base);
-      if (Object.keys(send).length > 0) {
-        if (op.objectKind === 'location') await client.edit.updateLocation(op.objectId, send as never);
-        else {
-          // Name (and a transportation's type) are required on these updates: the server's when we didn't change them.
-          const body = {
-            name: current.name,
-            ...(op.objectKind === 'transportation' ? { type: current.type } : {}),
-            ...send,
-            collection: op.collectionId,
-          } as never;
-          if (op.objectKind === 'lodging') await client.edit.updateLodging(op.objectId, body);
-          else await client.edit.updateTransportation(op.objectId, body);
-        }
-      }
+      const kept = await mergeAndWrite(ctx, current, op.patch, op.base, async (send, server, options) => {
+        if (op.objectKind === 'location') return client.edit.updateLocation(op.objectId, send as never, options);
+        // Name (and a transportation's type) are required on these updates: the server's when we didn't change them.
+        const body = {
+          name: server.name,
+          ...(op.objectKind === 'transportation' ? { type: server.type } : {}),
+          ...send,
+          collection: op.collectionId,
+        } as never;
+        if (op.objectKind === 'lodging') return client.edit.updateLodging(op.objectId, body, options);
+        return client.edit.updateTransportation(op.objectId, body, options);
+      });
       return kept.length > 0 ? { status: 'conflict', notice: texts.fieldsKept(String(current.name)) } : sent();
     },
     needs: (op) => [op.objectId],
@@ -431,9 +506,11 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
         ...op.input,
         id: op.tempId,
       }),
-    async send({ client }, op, fresh) {
+    async send(ctx, op, fresh) {
+      const { client } = ctx;
       if (!hasParent(fresh, op.childKind, op.parentId)) return skipped;
-      if (op.attempts > 0) {
+      const visitId = op.childKind === 'visit' ? clientId(ctx, op.tempId) : undefined;
+      if (op.attempts > 0 && !visitId) {
         // A retry after a lost answer: it may already be there.
         const existing = childrenOf(fresh, op.childKind, op.parentId).find((c) =>
           op.childKind === 'visit'
@@ -444,7 +521,7 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       }
       switch (op.childKind) {
         case 'visit': {
-          const saved = await client.edit.addVisit({ ...op.input, location: op.parentId } as never);
+          const saved = await client.edit.addVisit({ ...op.input, location: op.parentId } as never, { id: visitId });
           return sent({ tempId: op.tempId, id: saved.id });
         }
         case 'trail': {
@@ -477,16 +554,17 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
 
   updateChild: {
     show: (t, op) => mapChild(t, op.childKind, op.childId, (child) => ({ ...child, ...op.patch })),
-    async send({ client, texts }, op, fresh) {
+    async send(ctx, op, fresh) {
+      const { client, texts } = ctx;
       const found = findChild(fresh, op.childKind, op.childId);
       if (!found) return skipped;
-      const { send, kept } = mergeFields(found.child, op.patch, op.base);
-      if (Object.keys(send).length > 0) {
-        if (op.childKind === 'visit') await client.edit.updateVisit(op.childId, send as never);
-        else if (op.childKind === 'trail') await client.edit.updateTrail(op.childId, send as never);
-        else if (op.childKind === 'activity') await client.edit.updateActivity(op.childId, send as never);
-        else if (typeof send.name === 'string') await client.edit.renameAttachment(op.childId, send.name);
-      }
+      const kept = await mergeAndWrite(ctx, found.child, op.patch, op.base, async (send, _server, options) => {
+        // Only visits are versioned on v0.14.
+        if (op.childKind === 'visit') return client.edit.updateVisit(op.childId, send as never, options);
+        if (op.childKind === 'trail') return client.edit.updateTrail(op.childId, send as never);
+        if (op.childKind === 'activity') return client.edit.updateActivity(op.childId, send as never);
+        if (typeof send.name === 'string') return client.edit.renameAttachment(op.childId, send.name);
+      });
       const label = String(found.child.name ?? found.child.start_date ?? '').slice(0, 40);
       return kept.length > 0 ? { status: 'conflict', notice: texts.fieldsKept(label) } : sent();
     },
@@ -533,10 +611,20 @@ export const EDIT_KINDS: { [T in OpType]: EditKind<T> } = {
       const image = typeof cover === 'string' ? findChild(t, 'image', cover)?.child : undefined;
       return image ? { ...next, primary_image: image as unknown as Collection['primary_image'] } : next;
     },
-    async send({ client, texts }, op, fresh) {
-      const server = { ...(fresh as unknown as Fields), primary_image_id: fresh.primary_image?.id ?? null };
-      const { send, kept } = mergeFields(server, op.patch, op.base);
-      if (Object.keys(send).length > 0) await client.edit.updateCollection(op.collectionId, send as never);
+    async send(ctx, op, fresh) {
+      const { client, texts } = ctx;
+      const withCover = (c: Fields): Fields => ({
+        ...c,
+        primary_image_id: (c.primary_image as { id?: string } | null | undefined)?.id ?? null,
+      });
+      const kept = await mergeAndWrite(
+        ctx,
+        withCover(fresh as unknown as Fields),
+        op.patch,
+        op.base,
+        (send, _server, options) => client.edit.updateCollection(op.collectionId, send as never, options),
+        withCover,
+      );
       return kept.length > 0 ? { status: 'conflict', notice: texts.fieldsKept(fresh.name) } : sent();
     },
     // A cover photo still waiting to upload: the cover follows it.

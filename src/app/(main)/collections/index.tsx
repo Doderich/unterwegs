@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useMemo, type ReactElement } from 'react';
 import { Alert, useWindowDimensions } from 'react-native';
 
-import { useArchivedCollections, useCollections, useInvites } from '@/data/queries';
+import { useArchivedCollections, useCollections, useInbox, useInvites } from '@/data/queries';
 import { useCollectionsActions } from '@/data/useCollectionsActions';
 import { sortCollections } from '@/data/selectors';
 import { tr } from '@/i18n';
@@ -30,6 +30,9 @@ export default function CollectionsScreen() {
   const collections = useCollections();
   const actions = useCollectionsActions();
   const invites = useInvites();
+  // v0.14: new comments in any of the user's collections.
+  const inbox = useInbox();
+  const unread = inbox.data?.unread_count ?? 0;
   const archived = useArchivedCollections();
   const colors = useColors();
   const listColors = useListColors();
@@ -42,7 +45,8 @@ export default function CollectionsScreen() {
   const undated = sorted.filter((t) => !t.phase);
   const archivedSorted = useMemo(() => sortCollections(archived.data ?? [], today), [archived.data, today]);
 
-  const refresh = async () => void (await Promise.all([collections.refetch(), invites.refetch(), archived.refetch()]));
+  const refresh = async () =>
+    void (await Promise.all([collections.refetch(), invites.refetch(), archived.refetch(), inbox.refetch()]));
 
   const emptyProblem =
     collections.fetchStatus === 'paused' && !collections.data
@@ -70,6 +74,16 @@ export default function CollectionsScreen() {
         <Host style={{ flex: 1 }}>
           <RefreshableFieldGroup onRefresh={refresh}>
             <GlobalSearchRow />
+            {inbox.data && (unread > 0 || inbox.data.comments.length > 0) ? (
+              <FieldGroup.Section>
+                <ListItem
+                  colors={listColors}
+                  leading={<RowIcon name="notes" color={unread > 0 ? colors.tint : colors.secondary} />}
+                  onPress={() => router.push('/inbox')}>
+                  {unread > 0 ? tr('discussion.newComments', { count: unread }) : tr('discussion.comments')}
+                </ListItem>
+              </FieldGroup.Section>
+            ) : null}
             {invites.data && invites.data.length > 0 ? (
               <FieldGroup.Section title={tr('home.invitations')}>
                 {invites.data.map((inv) => {

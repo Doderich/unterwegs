@@ -6,7 +6,9 @@ import { useState } from 'react';
 import type { RecommendationCategory } from '@/api/client';
 import type { Recommendation } from '@/api/schemas';
 import { useClient } from '@/auth/session';
-import { useCollectionView, useIntegrations } from '@/data/queries';
+import { useCollectionView, useCurrentApi, useIntegrations } from '@/data/queries';
+import { dayChoices } from '@/ui/dayPlan';
+import { sortPlaces, type SortBy } from '@/data/recommendations';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { useDuplicateGuard } from '@/ui/duplicateGuard';
 import { tr } from '@/i18n';
@@ -19,15 +21,27 @@ import { searchInMaps } from '@/ui/mapLinks';
 import { Sub } from '@/ui/Sub';
 import { Host } from '@/ui/Host';
 
-const categoryOptions = () => [
-  { value: 'tourism', label: tr('nearby.sights') },
-  { value: 'food', label: tr('nearby.foodDrink') },
-  { value: 'lodging', label: tr('common.stays') },
-];
+/** v0.14 recommends by more categories; older servers know sights, food and stays. */
+const categoryOptions = (v014: boolean) =>
+  v014
+    ? [
+        { value: 'attractions', label: tr('nearby.sights') },
+        { value: 'culture', label: tr('nearby.culture') },
+        { value: 'nature', label: tr('nearby.nature') },
+        { value: 'food', label: tr('nearby.foodDrink') },
+        { value: 'nightlife', label: tr('nearby.nightlife') },
+        { value: 'activities', label: tr('nearby.activities') },
+        { value: 'lodging', label: tr('common.stays') },
+      ]
+    : [
+        { value: 'tourism', label: tr('nearby.sights') },
+        { value: 'food', label: tr('nearby.foodDrink') },
+        { value: 'lodging', label: tr('common.stays') },
+      ];
 
 /** What to search for in the maps app when the server finds nothing. */
 const mapQuery = (category: RecommendationCategory) =>
-  category === 'food'
+  category === 'food' || category === 'nightlife'
     ? tr('nearby.mapQueryFood')
     : category === 'lodging'
       ? tr('nearby.mapQueryLodging')
@@ -50,7 +64,10 @@ export default function NearbyScreen() {
   const rt = useRowTheme();
   const sheet = useActionSheet(rt);
   const guardDuplicate = useDuplicateGuard(edits, view);
-  const [category, setCategory] = useState<RecommendationCategory>('tourism');
+  const v014 = useCurrentApi();
+  const [picked, setCategory] = useState<RecommendationCategory | null>(null);
+  const category: RecommendationCategory = picked ?? (v014 ? 'attractions' : 'tourism');
+  const [sortBy, setSortBy] = useState<SortBy>('match');
   const [adding, setAdding] = useState<string | null>(null);
   const latitude = Number(lat);
   const longitude = Number(lon);
@@ -69,8 +86,19 @@ export default function NearbyScreen() {
     title: tr('nearby.lookingFor'),
     label: tr('nearby.lookingFor'),
     value: category,
-    options: categoryOptions(),
+    options: categoryOptions(v014),
     onChange: (v) => setCategory(v as RecommendationCategory),
+  });
+  const sortSelect = useSelect(rt, {
+    title: tr('nearby.sortBy'),
+    label: tr('nearby.sortBy'),
+    value: sortBy,
+    options: [
+      { value: 'match', label: tr('nearby.bestMatch') },
+      { value: 'distance', label: tr('nearby.distance') },
+      { value: 'rating', label: tr('common.rating') },
+    ],
+    onChange: (v) => setSortBy(v as SortBy),
   });
 
   const known = new Set(view?.collection.locations.map((l) => l.name.trim().toLowerCase()) ?? []);
@@ -87,8 +115,11 @@ export default function NearbyScreen() {
     photos: (p.photos ?? []).slice(0, 5),
   });
 
-  /** As a location: the duplicate check first, then quick-add (address, photos and tags from the place). */
-  const addLocation = async (p: Recommendation) => {
+  /**
+   * As a location: the duplicate check first, then quick-add (address, photos and tags from the place). With a day
+   * it goes on that day; without one it stays on no day (Ideas on v0.14).
+   */
+  const addLocation = async (p: Recommendation, dayKey?: string) => {
     if (p.latitude == null || p.longitude == null) return;
     setAdding(p.id);
     const create = await guardDuplicate({
@@ -98,6 +129,7 @@ export default function NearbyScreen() {
       location: p.address,
     });
     const saved = create ? await edits.quickAdd('location', quickInput(p)) : null;
+    if (saved && dayKey) await edits.addToDay(dayKey, 'location', saved.id);
     setAdding(null);
     if (saved)
       router.replace({ pathname: '/location/[collectionId]/[itemId]', params: { collectionId, itemId: saved.id } });
@@ -115,11 +147,27 @@ export default function NearbyScreen() {
   const open = (p: Recommendation) => {
     const actions: SheetAction[] = [
       {
-        label: tr('nearby.addTripAsPlace'),
+        label: v014 ? tr('nearby.addToIdeas') : tr('nearby.addTripAsPlace'),
         icon: 'add',
         disabled: !edits.can('quickAdd') || !!adding || p.latitude == null,
         onPress: () => addLocation(p),
       },
+      ...(view && view.days.length > 0
+        ? [
+            {
+              label: tr('nearby.addToDay'),
+              icon: 'addToPlan' as const,
+              disabled: !edits.can('quickAdd') || !!adding || p.latitude == null,
+              onPress: () => {
+                sheet.open(
+                  tr('common.whichDayConfirm'),
+                  dayChoices(view.days, (d) => void addLocation(p, d.key)),
+                );
+                return false as const;
+              },
+            },
+          ]
+        : []),
       ...(category === 'lodging'
         ? [
             {
@@ -151,7 +199,10 @@ export default function NearbyScreen() {
       <Stack.Screen options={{ title: name ? tr('nearby.nearName', { name }) : tr('common.nearby') }} />
       <Host style={{ flex: 1 }}>
         <FieldGroup>
-          <FieldGroup.Section>{categorySelect.row}</FieldGroup.Section>
+          <FieldGroup.Section>
+            {categorySelect.row}
+            {sortSelect.row}
+          </FieldGroup.Section>
           <FieldGroup.Section title={tr('nearby.within5Km')}>
             {status ? (
               <ListItem
@@ -165,13 +216,11 @@ export default function NearbyScreen() {
               <ListItem
                 colors={rt.listColors}
                 leading={<RowIcon name="map" />}
-                onPress={() =>
-                  void searchInMaps(mapQuery(category), latitude, longitude)
-                }>
+                onPress={() => void searchInMaps(mapQuery(category), latitude, longitude)}>
                 {tr('nearby.searchInMaps')}
               </ListItem>
             ) : null}
-            {(places.data ?? []).map((p) => (
+            {sortPlaces(places.data ?? [], sortBy).map((p) => (
               <ListItem
                 key={p.id}
                 colors={rt.listColors}
@@ -196,6 +245,7 @@ export default function NearbyScreen() {
         </FieldGroup>
       </Host>
       {categorySelect.sheet}
+      {sortSelect.sheet}
       {sheet.sheet}
     </>
   );

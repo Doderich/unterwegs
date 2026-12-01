@@ -5,10 +5,14 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import type { ActivityInput, UploadFile } from '@/api/client';
-import { useCollectionView } from '@/data/queries';
+import type { ActivityAnalysis } from '@/api/schemas';
+import { useClient } from '@/auth/session';
+import { requestErrorText } from '@/api/errors';
+import { useCollectionView, useCurrentApi } from '@/data/queries';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { tr } from '@/i18n';
 import { FormHost } from '@/ui/FormHost';
+import { fileTitle, filledFromFile, recordingSummary, recordingType, typedDuration } from '@/ui/activityFile';
 import { parseServerDuration, parseTypedDuration } from '@/ui/formValues';
 import { androidToolbarIcon } from '@/ui/icons';
 import { RowIcon, useRowTheme } from '@/ui/rows';
@@ -20,9 +24,6 @@ import { Text } from '@/ui/Text';
 import { useInitialInputFocus } from '@/ui/useInitialInputFocus';
 import { TextInput } from '@/ui/TextInput';
 
-/** `5400` → `1:30` for the duration field. */
-const typedDuration = (seconds: number | null) =>
-  seconds == null ? '' : `${Math.floor(seconds / 3600)}:${String(Math.round((seconds % 3600) / 60)).padStart(2, '0')}`;
 /** Typed number with `,` or `.`; '' → null, invalid → undefined. */
 const typedNumber = (text: string): number | null | undefined => {
   const t = text.trim().replace(',', '.');
@@ -31,20 +32,32 @@ const typedNumber = (text: string): number | null | undefined => {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 
-/** Create (`activityId` missing) or edit an activity of a visit; a new one can bring a GPX track. Online only. */
+/**
+ * Create (`activityId` missing) or edit an activity of a visit, or on v0.14 of a day of the trip (`dayId`). A
+ * recording file fills it in: GPX, and on v0.14 also FIT, TCX, KML and KMZ, read by the server for a review first;
+ * on v0.14 the file of an existing activity can be replaced. Visit activities work offline (ADR 0016), day
+ * activities and replacing a file need a connection.
+ */
 export default function ActivityEditScreen() {
-  const { collectionId, locationId, visitId, activityId } = useLocalSearchParams<{
+  const { collectionId, locationId, visitId, dayId, activityId } = useLocalSearchParams<{
     collectionId: string;
-    locationId: string;
-    visitId: string;
+    locationId?: string;
+    visitId?: string;
+    dayId?: string;
     activityId?: string;
   }>();
   const { view } = useCollectionView(collectionId);
   const edits = useCollectionEdits(view);
+  const client = useClient();
+  const v014 = useCurrentApi();
   const rt = useRowTheme();
   const colors = useColors();
-  const visit = view?.collection.locations.find((l) => l.id === locationId)?.visits.find((v) => v.id === visitId);
-  const activity = activityId ? visit?.activities.find((a) => a.id === activityId) : undefined;
+  const visit = visitId
+    ? view?.collection.locations.find((l) => l.id === locationId)?.visits.find((v) => v.id === visitId)
+    : undefined;
+  const activity = activityId
+    ? (visit?.activities ?? view?.collection.day_activities ?? []).find((a) => a.id === activityId)
+    : undefined;
 
   const focus = useInitialInputFocus(!activity);
   const [name, setName] = useState(activity?.name ?? '');
@@ -55,7 +68,13 @@ export default function ActivityEditScreen() {
     activity?.elevation_gain ? String(Math.round(activity.elevation_gain)) : '',
   );
   const [gpx, setGpx] = useState<UploadFile | null>(null);
+  const [analysis, setAnalysis] = useState<ActivityAnalysis | null>(null);
+  const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Remounts the text fields when a file fills them in.
+  const [filled, setFilled] = useState(0);
+  const online = edits.can('dayActivity');
+  const canReplace = v014 && online;
   const sportSelect = useSelect(rt, {
     title: tr('common.type'),
     label: tr('common.type'),
@@ -64,18 +83,43 @@ export default function ActivityEditScreen() {
     options: sportOptions(),
   });
 
-  if (!view || !visit || (activityId && !activity)) return null;
+  if (!view || (!visit && !dayId) || (activityId && !activity)) return null;
 
   const pickGpx = async () => {
     const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
     const asset = picked.canceled ? null : picked.assets[0];
     if (!asset) return;
-    if (!/\.gpx$/i.test(asset.name)) {
-      Alert.alert(tr('activityEdit.notGpxFile'), tr('activityEdit.pleaseChooseFileEndingIn'));
+    const type = recordingType(asset.name, v014);
+    if (!type) {
+      Alert.alert(
+        v014 ? tr('activityEdit.notRecordingFile') : tr('activityEdit.notGpxFile'),
+        v014 ? tr('activityEdit.chooseRecordingFile') : tr('activityEdit.pleaseChooseFileEndingIn'),
+      );
       return;
     }
-    setGpx({ uri: asset.uri, name: asset.name, type: 'application/gpx+xml' });
-    if (!name.trim()) setName(asset.name.replace(/\.gpx$/i, ''));
+    const file = { uri: asset.uri, name: asset.name, type };
+    setGpx(file);
+    setAnalysis(null);
+    if (!name.trim()) setName(fileTitle(asset.name));
+    if (!v014 || !online) return;
+    // v0.14 reads the file first, so its values can be checked before saving.
+    setReading(true);
+    try {
+      const read = await client.edit.analyzeActivityFile(file);
+      setAnalysis(read);
+      const values = filledFromFile(read);
+      if (values.name && (!name.trim() || name === fileTitle(asset.name))) setName(values.name);
+      if (values.sport) setSport(values.sport);
+      if (values.distance && !distance.trim()) setDistance(values.distance);
+      if (values.duration && !duration.trim()) setDuration(values.duration);
+      if (values.elevation && !elevation.trim()) setElevation(values.elevation);
+      setFilled((n) => n + 1);
+    } catch (e) {
+      setGpx(null);
+      Alert.alert(tr('activityEdit.notRecordingFile'), requestErrorText(e, { write: true }));
+    } finally {
+      setReading(false);
+    }
   };
 
   const save = async () => {
@@ -95,7 +139,13 @@ export default function ActivityEditScreen() {
       elevation_gain: metres,
     };
     setSaving(true);
-    const saved = await edits.saveActivity(visit.id, activity?.id ?? null, input, gpx ?? undefined);
+    let saved: unknown;
+    if (dayId) saved = await edits.saveDayActivity(dayId, activity?.id ?? null, input, gpx ?? undefined);
+    else if (visit) {
+      saved = await edits.saveActivity(visit.id, activity?.id ?? null, input, gpx ?? undefined);
+      // A new file for an existing activity goes up once the fields are saved (online, v0.14).
+      if (saved && activity && gpx) saved = await edits.replaceActivityFile(activity.id, gpx);
+    }
     setSaving(false);
     if (saved) router.back();
   };
@@ -108,7 +158,8 @@ export default function ActivityEditScreen() {
         text: tr('common.delete'),
         style: 'destructive',
         onPress: async () => {
-          if (await edits.deleteActivity(activity.id)) router.back();
+          const deleted = dayId ? await edits.deleteDayActivity(activity.id) : await edits.deleteActivity(activity.id);
+          if (deleted) router.back();
         },
       },
     ]);
@@ -120,7 +171,7 @@ export default function ActivityEditScreen() {
         <Stack.Toolbar.Button
           icon={androidToolbarIcon('check')}
           accessibilityLabel={tr('common.save')}
-          disabled={!name.trim() || saving || !edits.canEdit}
+          disabled={!name.trim() || saving || reading || !edits.canEdit || (!!dayId && !online)}
           onPress={() => void save()}>
           {saving ? tr('common.saving') : tr('common.save')}
         </Stack.Toolbar.Button>
@@ -129,6 +180,7 @@ export default function ActivityEditScreen() {
         <FieldGroup>
           <FieldGroup.Section title={tr('common.name')}>
             <TextInput
+              key={`name-${filled}`}
               defaultValue={name}
               onChangeText={setName}
               placeholder={tr('activityEdit.eGLoopAroundLake')}
@@ -138,33 +190,63 @@ export default function ActivityEditScreen() {
           </FieldGroup.Section>
           <FieldGroup.Section title={tr('activityEdit.figures')}>
             <TextInput
+              key={`distance-${filled}`}
               defaultValue={distance}
               onChangeText={setDistance}
               placeholder={tr('activityEdit.distanceInKm')}
               keyboardType="decimal-pad"
             />
             <TextInput
+              key={`duration-${filled}`}
               defaultValue={duration}
               onChangeText={setDuration}
               placeholder={tr('activityEdit.duration130OrMinutes')}
               keyboardType="numbers-and-punctuation"
             />
             <TextInput
+              key={`elevation-${filled}`}
               defaultValue={elevation}
               onChangeText={setElevation}
               placeholder={tr('activityEdit.climbInMetres')}
               keyboardType="number-pad"
             />
           </FieldGroup.Section>
-          {activity ? null : (
-            <FieldGroup.Section title={tr('activityEdit.gpxTrack')}>
+          {activity && !canReplace ? null : (
+            <FieldGroup.Section title={v014 ? tr('activityEdit.recording') : tr('activityEdit.gpxTrack')}>
               <ListItem
                 colors={rt.listColors}
                 leading={<RowIcon name="uploadFile" />}
-                supportingText={<Sub>{gpx ? gpx.name : tr('activityEdit.serverReadsElevationStartEnd')}</Sub>}
-                onPress={() => void pickGpx()}>
-                {gpx ? tr('activityEdit.anotherGpxFile') : tr('activityEdit.chooseGpxFile')}
+                supportingText={
+                  <Sub>
+                    {reading
+                      ? tr('activityEdit.readingFile')
+                      : gpx
+                        ? [gpx.name, analysis ? recordingSummary(analysis) : null].filter(Boolean).join(' · ')
+                        : activity?.gpx_file
+                          ? tr('activityEdit.replacesTrack')
+                          : v014
+                            ? tr('activityEdit.recordingFillsIn')
+                            : tr('activityEdit.serverReadsElevationStartEnd')}
+                  </Sub>
+                }
+                onPress={reading ? undefined : () => void pickGpx()}>
+                {gpx
+                  ? v014
+                    ? tr('activityEdit.anotherRecording')
+                    : tr('activityEdit.anotherGpxFile')
+                  : v014
+                    ? activity
+                      ? tr('activityEdit.replaceRecording')
+                      : tr('activityEdit.chooseRecording')
+                    : tr('activityEdit.chooseGpxFile')}
               </ListItem>
+              {dayId && !online ? (
+                <FieldGroup.SectionFooter>
+                  <Text textStyle={{ fontSize: 13, color: colors.secondary }}>
+                    {tr('common.editingNeedsInternetConnection')}
+                  </Text>
+                </FieldGroup.SectionFooter>
+              ) : null}
             </FieldGroup.Section>
           )}
           {activity ? (

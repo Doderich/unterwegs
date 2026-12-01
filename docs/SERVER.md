@@ -217,3 +217,61 @@ Management writes were tested with mocked HTTP responses, not against existing i
 ## Official public demo
 
 Read-only checks on **05.11.2026** against `https://demo.adventurelog.app`, linked from [AdventureLog’s official website](https://adventurelog.app/): `GET /auth/social-providers` returns 200 with `[]`; `GET /auth/app/v1/auth/session` returns 401 with the login flow and `is_authenticated: false`. The website serves its normal login/signup interface. Unterwegs offers a shortcut to this server using the existing password/browser sign-in paths; no shared password or API key is bundled. Authenticated API compatibility, API-key creation and account signup have not been verified against this independently operated instance.
+
+## v0.14 features (verified 01.12.2026 against the v0.14.0 staging server)
+
+What the app uses of v0.14 beyond the compatibility in [research/adventurelog-0.14-compat.md](research/adventurelog-0.14-compat.md). Checked with `src/__e2e__/v014.e2e.test.ts` and `src/__e2e__/offlineSync.e2e.test.ts` in throwaway collections.
+
+### Conditional writes and client ids (#31)
+
+- `/api/server-info` lists `conditional_writes_v1` and `client_ids_v1`. Both apply to notes, checklists, locations, lodgings, transportations, visits and collections (`ConditionalWritesMixin`, `ClientIdsMixin` upstream), not to trails, activities, attachments, images or itinerary items.
+- `ETag` = the record's `updated_at` in microseconds since 1970, quoted (`"1793463612828705"`). `If-Match` on PATCH/PUT/DELETE: a different version answers **412** `{"code":"precondition_failed","current":{…record now…}}`; nothing is changed.
+- `POST` with `"id": "<uuid>"` creates the record with that id; the same id again answers **200** with the stored record (a safe retry); an id of a record the user can't see is **409**.
+
+### Day plan (#32)
+
+- `GET /api/collections/{id}` adds `type` (`trip` / `folder`), `day_count`, `timezone` (trips converted from v0.13 have `UTC`), `day_activities`, `day_trails` (with `day` id and `day_index`) and `day_images` (with `object_id` = the day's id). Itinerary items add `is_optional`, `start_time` / `end_time` (`HH:MM:SS`, local), `timezone`, `span_end_index` and `logged_visit`.
+- Placement: on a day (`day_index`), trip-wide (`is_global: true`, **notes and checklists only**, else 400 "Only notes and checklists can be trip-wide"), or Ideas (neither). `PATCH …/itinerary-items/{id}` with `is_optional` / times changes it in place; `day_index`, `is_global`, `order`, `span_end_index` move it.
+- Day actions answer with the whole plan: `POST …/days` (`position`, 1-based; later days move up), `POST …/days/{id}/duplicate` (copy after it, stops included, `is_optional` kept), `POST …/days/{id}/move` (`position`), `DELETE …/days/{id}?destination=ideas` or `?destination=day&target_day=<id>` (400 `destination_required` when the day has stops and none is given). `POST …/itinerary/shift` with `days` (or `start_date`) moves a dated trip.
+- `POST …/itinerary-items/{id}/log-visit` makes one visit for the stop's day (200 when it already logged one); `POST …/days/{id}/log-visit` logs every non-optional place on the day.
+- `POST /api/collections` without dates and with `type: folder` makes a folder (no days).
+
+### Sharing (#33)
+
+- `GET /api/collections/{id}/sharing` (owner only, else 404): `members`, `invites`, `guest_links` (`id`, `token`, `role`, `label`, `expires_at`, `revoked_at`, `is_active`), `visibility`, `story_groups`, `comment_access`, `share_secret`, `allow_public_links`, `is_admin`. The app never persists it: guest tokens open the collection.
+- `PATCH /api/collections/{id}` takes `visibility` (`private`, `signed_in`, `unlisted`, `public`; the old `is_public` mirrors `public`) and `story_groups` (`place_details`, `costs`, `reservations`, `attachments`, `lodging_address`, `coordinates`, `gpx`, `note_text`, `checklist_text`; all off by default). The story opens at `/collections/{id}` on the website, unlisted ones with `?s=<share_secret>`, the preview with `?preview=story`.
+- `POST /api/collections/{id}/guest-links` with `role`, `label`, `expires_at` answers 201 with the sharing state; links open at `/collections/{id}?guest=<token>`. With `ALLOW_PUBLIC_ACCESS` off (the staging server) it is refused with 400 "Guest links are turned off on this server." (checked); creating and revoking a link is not yet verified live. `DELETE …/guest-links/{link_id}` revokes (204).
+- Notes have `is_private` (left out of the story). Users have `profile_visibility` (`private`, `signed_in`, `public`); `public_profile` mirrors `public`.
+
+### Comments and the activity feed (#34)
+
+- Not part of the collection detail. `GET /api/collections/{id}/comments?thread=plan` (members; `story` for story readers) → `{thread, comment_access, can_post, comments: [{id, parent, day, day_index, placement, body, created_at, edited_at, author: {name, username, uuid, is_guest, …}, can_edit, can_delete, mentions, replies: […]}]}`, top-level oldest first. Not paginated.
+- `POST /api/collections/{id}/comments` with `thread`, `body` (plain text, `@username` emails a mentioned member), optional `parent` (replies are one level deep; a reply to a reply joins its thread and takes its day), `day`, `placement`. `PATCH /api/comments/{id}` (author only, sets `edited_at`), `DELETE /api/comments/{id}` (author, owner and editors; deletes the replies too).
+- `GET /api/comments/inbox?limit=` → `{unread_count, comments: [{id, collection: {id, name}, thread, day_index, author_name, excerpt, created_at, mentions_me, unread}]}`, newest first, never one's own. `POST /api/comments/inbox/mark-seen` → `{unread_count: 0}`. `GET /api/account` also has `unread_comment_count`.
+- `GET /api/collections/{id}/activity?limit=` → `[{id, verb, actor_name, actor, data, created_at}]`, newest first, owner and editors only (viewers 403). Verbs: `day_moved` (`from_index`, `to_index`, `name`), `item_moved` (`name`, `kind`, `day_index`, `is_global`, or `count` for a reorder), `anchor_changed` (`from_date`, `to_date`), `comment_added` (`thread`, `day_index`, `excerpt`), `member_added` / `member_removed` (`username`, `role`, `left`; owner only).
+
+### Trip Book PDF (#35)
+
+- `POST /api/collections/{id}/pdf` with `{paper: a4|letter, photos, journal}` answers **202** with a job `{id, kind: collection_pdf, status, error, filename, download_url, expires_at}`. `GET /api/jobs/{id}` until `status` is `succeeded` (or `failed` / `cancelled`; queued → running took a few seconds on staging), then `GET /api/jobs/{id}/download` with the key. `download_url` ends with a slash (`/api/jobs/{id}/download/`, 308 to the form without). A small trip without photos was 38 KB.
+- `GET /api/collections/{id}/pdf` with the same options as query parameters still makes it in the request, as before.
+
+### Activities from a recording file (#36)
+
+- `POST /api/activities/analyze` (multipart, field `file`): reads a GPX, FIT, TCX, KML or KMZ file and answers `{values: {name, sport_type, distance, moving_time, elapsed_time, elevation_gain, …, average_heart_rate, max_heart_rate, calories, start_lat, …}, sources, format, point_count, has_timestamps, has_elevation, utc_offset_minutes, warnings, geojson}` without saving anything; 400 `activity.unreadable_track` otherwise. Checked with a four-point TCX: format `tcx`, distance and heart rate filled.
+- `POST /api/activities` (multipart, the file in `gpx_file` whatever its format) with exactly one of `visit`, `day` (a trip day's id) or `collection` (Ideas). The server converts the file to GPX and fills every field the request leaves out. `PATCH /api/activities/{id}` multipart replaces the file the same way; the fields sent win.
+- Day activities appear in the collection's `day_activities` with `day` and `day_index`.
+
+### Smaller additions (#37)
+
+- Recommendations: `GET /api/recommendations` with `category` `attractions` (`tourism` is its old name), `culture`, `nature`, `food`, `nightlife`, `lodging` or `activities`, `lat`/`lon` (or `location`), `radius`, `sources`, `limit`; results ranked by match.
+- `POST /api/locations/{id}/duplicate` takes `collection` on v0.14 (`collection_id` before; v0.14 ignores that name, so the copy landed in no collection until the app sent the new one). Without a collection it copies someone else's place into one's own account, with photos, files and trails but no visits (checked).
+- `GET /api/integrations` → `immich.web_url`: the Immich web app; its map opens at `/map#15/<lat>/<lon>`.
+- `GET /api/calendar/events` adds `stop` (a non-optional place on a dated trip day; `resource_id` is the location), `activity` (on a trip day) and dated `checklist` events (checked for `stop`).
+- Logging a stop or day as visited: see the day plan above.
+
+### Native mobile sign-in (#1)
+
+- `GET /api/auth/config` → `social_providers[].id` is the provider's path (`oidc/authentik`, `github`), which `provider` takes below.
+- `GET /accounts/mobile/start/?provider=&code_challenge=&code_challenge_method=S256&state=&redirect_uri=` (no key): **400** when `redirect_uri` isn't in `MOBILE_AUTH_REDIRECT_URIS` (default `adventurelog://auth/callback`), a redirect back to it with `error=invalid_request` for other mistakes, else **302** to the provider's login (checked: `unterwegs://login` 400, the default 302 on staging). After the login the browser lands on `redirect_uri?code=&state=` (or `error=access_denied`).
+- `POST /api/auth/mobile/token` with `{code, code_verifier, redirect_uri}` → `{status: 200, meta: {is_authenticated, session_token}}`; a wrong code gives 400 `invalid_grant` (checked). Codes last 60 s and are spent by any failed attempt.
+

@@ -4,10 +4,15 @@ import { lodgingZone, sleepsThere, stayDates } from './ownZone';
 import { deviceTimeZone, localDate } from './tz';
 
 /**
- * The collection's "home" zone, used to decide which day is today.
- * Most common lodging zone → arrival zone of transports → phone zone.
+ * The collection's "home" zone, used to decide which day is today and as the default for new times.
+ * The trip's own zone (v0.14) → most common lodging zone → arrival zone of transports → phone zone.
  */
-export function collectionTimeZone(collection: Pick<Collection, 'lodging' | 'transportations'>): string {
+export function collectionTimeZone(
+  collection: Pick<Collection, 'lodging' | 'transportations'> & { timezone?: string | null },
+): string {
+  // v0.14: the trip's own zone. Trips converted from v0.13 got `UTC`, which says nothing.
+  if (collection.timezone && collection.timezone !== 'UTC' && isTimeZone(collection.timezone))
+    return collection.timezone;
   const counts = new Map<string, number>();
   const add = (tz: string | null | undefined, weight: number) => {
     if (tz) counts.set(tz, (counts.get(tz) ?? 0) + weight);
@@ -23,6 +28,15 @@ export function collectionTimeZone(collection: Pick<Collection, 'lodging' | 'tra
     }
   }
   return best ?? deviceTimeZone();
+}
+
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Today's date (`YYYY-MM-DD`) in a zone. */

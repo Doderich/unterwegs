@@ -198,7 +198,7 @@ describe('against v0.14 (current API)', () => {
       },
     });
     await expect(fetchLoginOptions(server, impl)).resolves.toEqual({
-      providers: [{ name: 'Home', url: `${server}/accounts/oidc/x/login/` }],
+      providers: [{ name: 'Home', url: `${server}/accounts/oidc/x/login/`, id: 'oidc/x' }],
       passwordAllowed: true,
     });
     expect(calls[0].url).toBe(`${server}/api/auth/config`);

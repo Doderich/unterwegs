@@ -7,8 +7,16 @@ import { Keyboard } from 'react-native';
 import { AuthError, normalizeServerUrl } from '@/api/client';
 import { DEFAULT_SERVER_URL } from '@/auth/keyStore';
 import { serverCompatText } from '@/api/errors';
-import { signInWithBrowser } from '@/auth/browserLogin';
-import { confirmMfa, fetchLoginOptions, LoginError, passwordLogin, supportsBrowserLogin } from '@/auth/serverLogin';
+import { signInWithBrowser, signInWithMobileAuth } from '@/auth/browserLogin';
+import {
+  confirmMfa,
+  fetchLoginOptions,
+  LoginError,
+  passwordLogin,
+  mobileAuthRedirect,
+  supportsBrowserLogin,
+  supportsMobileAuth,
+} from '@/auth/serverLogin';
 import { useSession } from '@/auth/session';
 import { tr } from '@/i18n';
 import { FormHost } from '@/ui/FormHost';
@@ -72,6 +80,18 @@ export default function LoginScreen() {
     networkMode: 'online',
   });
 
+  // v0.14 signs in natively through the browser sheet when the server takes this app's callback (#1).
+  const firstProvider = options.data?.providers.find((p) => p.id)?.id;
+  const mobileAuth = useQuery({
+    queryKey: ['mobileAuth', server, firstProvider],
+    queryFn: () => supportsMobileAuth(server, firstProvider!),
+    enabled: !!server && !!firstProvider,
+    retry: false,
+    gcTime: 0,
+    meta: { persist: false },
+    networkMode: 'online',
+  });
+
   const [mfa, setMfa] = useState<{ sessionToken: string } | null>(null);
   const mfaFocus = useInitialInputFocus(!!mfa);
   const [busy, setBusy] = useState<'sso' | 'password' | 'key' | null>(null);
@@ -113,11 +133,20 @@ export default function LoginScreen() {
     await signIn({ serverUrl: server, apiKey: key });
   }
 
-  async function signInWithProvider(provider: { name: string; url: string }) {
+  async function signInWithProvider(provider: { name: string; url: string; id?: string }) {
     if (busy) return;
     setBusy('sso');
     setError(null);
     try {
+      const redirectUri = provider.id ? await mobileAuthRedirect(server, provider.id) : null;
+      if (provider.id && redirectUri) {
+        const key = await signInWithMobileAuth(server, provider.id, redirectUri);
+        if (key) {
+          await finish(key);
+          haptics.success();
+        }
+        return;
+      }
       const browser = browserLogin.isPending ? await supportsBrowserLogin(server) : browserLogin.data;
       if (!browser) {
         router.push({ pathname: '/login/web', params: { url: provider.url, server, name: provider.name } });
@@ -303,7 +332,7 @@ export default function LoginScreen() {
           {qrRow}
           {errorFooter('sso') ??
             // Without the sign-in page, SSO runs in a WebView, where passkeys fail: say so before the user gets stuck.
-            (providers.length > 0 && browserLogin.isSuccess && !browserLogin.data ? (
+            (providers.length > 0 && browserLogin.isSuccess && !browserLogin.data && !mobileAuth.data ? (
               <FieldGroup.SectionFooter>
                 <Text textStyle={{ ...typeScale.label, color: colors.secondary }}>{tr('login.passkeyHint')}</Text>
               </FieldGroup.SectionFooter>

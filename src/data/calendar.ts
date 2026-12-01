@@ -23,7 +23,17 @@ export function eventTime(e: CalendarEvent, fallbackZone: string): string | null
 export type AgendaEvent = CalendarEvent & { date: string; endDate: string; time: string | null };
 export type AgendaDay = { date: string; events: AgendaEvent[] };
 
-const TYPE_ORDER: Record<string, number> = { collection: 0, transportation: 1, lodging: 2, visit: 3, note: 4 };
+/** v0.14 adds the stops and activities planned on trip days (`stop`, `activity`) and dated checklists. */
+const TYPE_ORDER: Record<string, number> = {
+  collection: 0,
+  transportation: 1,
+  lodging: 2,
+  visit: 3,
+  stop: 3,
+  activity: 3,
+  note: 4,
+  checklist: 4,
+};
 
 /**
  * Events grouped by their local start date, in date order; within a day collections first, then by time.

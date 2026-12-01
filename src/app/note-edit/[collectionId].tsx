@@ -15,7 +15,7 @@ import { useInitialInputFocus } from '@/ui/useInitialInputFocus';
 import { dayLabel } from '@/ui/dayPlan';
 import { useSelect } from '@/ui/Select';
 import { androidToolbarIcon } from '@/ui/icons';
-import { RowIcon, useRowTheme } from '@/ui/rows';
+import { RowIcon, switchRow, useRowTheme } from '@/ui/rows';
 import { useColors } from '@/ui/theme';
 import { Text } from '@/ui/Text';
 import { TextInput } from '@/ui/TextInput';
@@ -39,6 +39,9 @@ export default function NoteEditScreen() {
   const [date, setDate] = useState(note?.date?.slice(0, 10) ?? (day ? keyDate(day) : null) ?? NO_DATE);
   const [saving, setSaving] = useState(false);
   const [isPublic, setIsPublic] = useState(!!note?.is_public);
+  // v0.14: a note can be left out of the collection's published story.
+  const storyAware = view?.collection.visibility != null;
+  const [hidden, setHidden] = useState(!!note?.is_private);
   const markdown = useMarkdownEditor(rt, content, setContent);
 
   const dateSelect = useSelect(rt, {
@@ -68,6 +71,7 @@ export default function NoteEditScreen() {
           .map((l) => l.trim())
           .filter(Boolean),
         is_public: isPublic,
+        ...(storyAware ? { is_private: hidden } : {}),
       },
       note ? undefined : day,
     );
@@ -107,6 +111,14 @@ export default function NoteEditScreen() {
           <FieldGroup.Section title={tr('common.text')}>{markdown.row}</FieldGroup.Section>
           <FieldGroup.Section title={tr('common.visibility')}>
             {publicRow(rt, isPublic, setIsPublic)}
+            {storyAware
+              ? switchRow(rt, {
+                  label: tr('noteEdit.hideFromStory'),
+                  hint: tr('noteEdit.hideFromStoryHint'),
+                  value: hidden,
+                  onChange: setHidden,
+                })
+              : null}
           </FieldGroup.Section>
           <FieldGroup.Section title={tr('noteEdit.links')}>
             <TextInput

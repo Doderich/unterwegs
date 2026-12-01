@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { useCollectionView } from '@/data/queries';
-import { entryTitle } from '@/data/selectors';
+import { entryTitle, isDayPlan } from '@/data/selectors';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { tr } from '@/i18n';
 import { FormHost } from '@/ui/FormHost';
@@ -11,7 +11,7 @@ import { useMarkdownEditor } from '@/ui/MarkdownEditor';
 import { formatLongDay } from '@/time/tz';
 import { useActionSheet } from '@/ui/ActionSheet';
 import { Sub } from '@/ui/Sub';
-import { addActions, dayLabel, entryActions } from '@/ui/dayPlan';
+import { addActions, dayActions, dayLabel, entryActions } from '@/ui/dayPlan';
 import { entryRow } from '@/ui/entries';
 import { androidToolbarIcon } from '@/ui/icons';
 import { RowIcon, useRowTheme } from '@/ui/rows';
@@ -55,6 +55,8 @@ export default function DayEditScreen() {
       });
   };
 
+  const manage = dayActions(view, day, edits, sheet.open, () => router.back());
+
   return (
     <>
       <Stack.Screen options={{ title: tr('dayEdit.editDayN', { n: day.number }) }} />
@@ -77,8 +79,13 @@ export default function DayEditScreen() {
           <FieldGroup.Section title={tr('common.schedule')}>
             {day.entries.length > 0 ? (
               day.entries.map((entry) =>
-                entryRow(rt, entry, view, day.date, (e) =>
-                  sheet.open(entryTitle(e), entryActions(view, day, e, edits, sheet.open)),
+                entryRow(
+                  rt,
+                  entry,
+                  view,
+                  day.date,
+                  (e) => sheet.open(entryTitle(e), entryActions(view, day, e, edits, sheet.open)),
+                  day.number,
                 ),
               )
             ) : (
@@ -88,6 +95,30 @@ export default function DayEditScreen() {
               <Text textStyle={{ fontSize: 13, color: colors.secondary }}>{tr('dayEdit.tapMoveOrRemoveChanges')}</Text>
             </FieldGroup.SectionFooter>
           </FieldGroup.Section>
+
+          {view.collection.audience && day.id ? (
+            <FieldGroup.Section>
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="notes" />}
+                onPress={() =>
+                  router.push({ pathname: '/comments/[collectionId]', params: { collectionId, day: day.id! } })
+                }>
+                {tr('discussion.commentsOnDay')}
+              </ListItem>
+            </FieldGroup.Section>
+          ) : null}
+          {manage.length > 0 ? (
+            <FieldGroup.Section>
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="days" />}
+                supportingText={<Sub>{tr('dayEdit.dayActionsHint')}</Sub>}
+                onPress={() => sheet.open(dayLabel(day), manage)}>
+                {tr('dayEdit.dayActions')}
+              </ListItem>
+            </FieldGroup.Section>
+          ) : null}
 
           <FieldGroup.Section title={tr('dayEdit.add')}>
             <ListItem
@@ -131,6 +162,17 @@ export default function DayEditScreen() {
               }>
               {tr('common.newConnection')}
             </ListItem>
+            {isDayPlan(view.collection) && day.id ? (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="walk" />}
+                supportingText={<Sub>{tr('dayEdit.activityOnDayHint')}</Sub>}
+                onPress={() =>
+                  router.push({ pathname: '/activity-edit/[collectionId]', params: { collectionId, dayId: day.id! } })
+                }>
+                {tr('dayEdit.newActivity')}
+              </ListItem>
+            ) : null}
             <ListItem
               colors={rt.listColors}
               leading={<RowIcon name="addToPlan" />}

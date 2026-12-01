@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { lenientArray, reportSchemaError } from './compat';
 import { apiGeneration, recheckServerInfo, serverInfo } from './generation';
 import { keyedFetch } from './http';
+import { CLIENT_IDS, CONDITIONAL_WRITES, isUuid } from './sync';
 import { nativeUpload, type MultipartUpload } from './upload';
 import { tr } from '@/i18n';
 import { dayKey, keyDate, keyIndex, type DayKey } from '@/data/dayKey';
@@ -47,6 +48,13 @@ import {
   pinSchema,
   regionSchema,
   collectionSchema,
+  sharingSchema,
+  activityAnalysisSchema,
+  jobSchema,
+  commentSchema,
+  commentThreadSchema,
+  inboxSchema,
+  activityEventSchema,
   userSchema,
   visitSchema,
   visitedRegionSchema,
@@ -60,7 +68,35 @@ import {
 
 /** v0.14 collaborator roles: an editor changes the collection's items, a viewer only reads them. */
 export type CollaboratorRole = 'editor' | 'viewer';
-export type NoteInput = { name: string; content: string; date: string | null; links: string[]; is_public?: boolean };
+export type NoteInput = {
+  name: string;
+  content: string;
+  date: string | null;
+  links: string[];
+  is_public?: boolean;
+  /** v0.14: left out of the published story. */
+  is_private?: boolean;
+};
+/**
+ * v0.14 collection PDF: a trip becomes a Trip Book, a folder a Field Guide. `paper` defaults to the account's units,
+ * `journal` (space to write) to on for folders and off for trips.
+ */
+export type PdfOptions = { paper?: 'a4' | 'letter'; photos?: boolean; journal?: boolean };
+/** v0.14: who reads a collection's published story. */
+export type StoryVisibility = 'private' | 'signed_in' | 'unlisted' | 'public';
+/** v0.14: the parts of the plan a story reader may see. */
+export const STORY_GROUPS = [
+  'place_details',
+  'costs',
+  'reservations',
+  'attachments',
+  'lodging_address',
+  'coordinates',
+  'gpx',
+  'note_text',
+  'checklist_text',
+] as const;
+export type StoryGroup = (typeof STORY_GROUPS)[number];
 /** A local file for a multipart upload (`upload.ts`). */
 export type UploadFile = { uri: string; name: string; type: string };
 /** Objects images and attachments can hang on. */
@@ -94,7 +130,9 @@ export type ActivityInput = {
   elevation_gain?: number | null;
   start_date?: string | null;
 };
-export type RecommendationCategory = 'tourism' | 'food' | 'lodging';
+/** `tourism`, `food`, `lodging` everywhere; v0.14 also `attractions` (= tourism), `culture`, `nature`, `nightlife`, `activities`. */
+export type RecommendationCategory =
+  'tourism' | 'food' | 'lodging' | 'attractions' | 'culture' | 'nature' | 'nightlife' | 'activities';
 export type CategoryInput = { name: string; display_name: string; icon?: string };
 export type LocationInput = {
   name: string;
@@ -161,9 +199,12 @@ export type TransportationInput = {
 export type CollectionInput = {
   name: string;
   description?: string | null;
-  start_date: string;
-  end_date: string;
+  /** Null only for a v0.14 folder. */
+  start_date: string | null;
+  end_date: string | null;
   link?: string | null;
+  /** v0.14: `folder` groups places without days or dates. */
+  type?: 'trip' | 'folder';
 };
 
 export type ChecklistInput = {
@@ -218,6 +259,27 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
+
+/**
+ * v0.14 refused a write sent with `If-Match`: the record changed since that version. `current` is the record as the
+ * server has it now (`412 precondition_failed`).
+ */
+export class PreconditionFailedError extends ApiError {
+  constructor(
+    path: string,
+    readonly current: Record<string, unknown> | null,
+  ) {
+    super(`HTTP 412 (${path})`, 412, path);
+    this.name = 'PreconditionFailedError';
+  }
+}
+
+/**
+ * Options for writes on v0.14 (`src/api/sync.ts`): `ifMatch`, the tag of the version the change is based on (ignored
+ * by servers without conditional writes); `id`, a client-chosen UUID for a new record (only sent where the server
+ * takes it).
+ */
+export type WriteOptions = { ifMatch?: string | null; id?: string };
 
 export class SchemaError extends Error {
   constructor(
@@ -394,23 +456,38 @@ export function createClient(
     path: string,
     body: unknown,
     schema: T,
+    headers?: Record<string, string>,
   ): Promise<z.output<T>>;
-  function send(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<null>;
+  function send(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+    schema?: undefined,
+    headers?: Record<string, string>,
+  ): Promise<null>;
   async function send<T extends z.ZodType>(
     method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     schema?: T,
+    headers?: Record<string, string>,
   ): Promise<z.output<T> | null> {
     const p = normalizePath(path);
     const res = await fetchImpl(base + p, {
       method,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeaders(apiKey) },
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers, ...authHeaders(apiKey) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
     if (isAuthFailure(res.status, data, { forbiddenIsAuth: false })) throw new AuthError();
     if (res.status === 404) recheckServerInfo(base);
+    if (res.status === 412) {
+      const current = data && typeof data === 'object' ? (data as { current?: unknown }).current : null;
+      throw new PreconditionFailedError(
+        p,
+        current && typeof current === 'object' ? (current as Record<string, unknown>) : null,
+      );
+    }
     if (!res.ok) throw new ApiError(serverMessage(data) ?? `HTTP ${res.status} (${p})`, res.status, p);
     if (!schema) return null;
     const parsed = schema.safeParse(data);
@@ -432,6 +509,7 @@ export function createClient(
     fileField: string,
     file: UploadFile,
     schema: T,
+    method: 'POST' | 'PATCH' = 'POST',
   ): Promise<z.output<T>> {
     const p = normalizePath(path);
     const res = await uploadImpl(base + p, {
@@ -439,6 +517,7 @@ export function createClient(
       fieldName: fileField,
       fields,
       headers: { Accept: 'application/json', Origin: base, ...authHeaders(apiKey) },
+      method,
     });
     let data: unknown = null;
     try {
@@ -458,9 +537,23 @@ export function createClient(
   }
 
   const id = encodeURIComponent;
+  /** Form fields of a multipart write: filled ones only, as text. */
+  const formFields = (fields: object): Record<string, string> => {
+    const form: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form[k] = String(v);
+    return form;
+  };
 
   /** v0.14.0 and later (`current`) or older (`legacy`); see `generation.ts`. */
   const isCurrent = async () => (await apiGeneration(base, fetchImpl)) === 'current';
+  /** Whether the server reports `capability` in `/api/server-info` (v0.14+). */
+  const can = async (capability: string) => (await serverInfo(base, fetchImpl)).capabilities.includes(capability);
+  /** `If-Match` when asked for and the server compares it. */
+  const conditional = async (o?: WriteOptions) =>
+    o?.ifMatch && (await can(CONDITIONAL_WRITES)) ? { 'If-Match': o.ifMatch } : undefined;
+  /** The body with the client-chosen `id` when asked for and the server takes it. */
+  const withId = async <B extends object>(body: B, o?: WriteOptions): Promise<B> =>
+    o?.id && isUuid(o.id) && (await can(CLIENT_IDS)) ? { ...body, id: o.id } : body;
   /** The same endpoint on a legacy and on a current server. */
   const route = async (legacy: string, current: string) => ((await isCurrent()) ? current : legacy);
 
@@ -491,6 +584,8 @@ export function createClient(
     baseUrl: base,
     /** Version and capabilities when the server reports them (v0.14.0+). */
     serverInfo: () => serverInfo(base, fetchImpl),
+    /** Whether the server reports this capability (`sync.ts`); false on v0.13. */
+    can,
     /**
      * Paths of server-made files (`serverFile` downloads them with the key): the day plan as PDF, the collection as
      * ZIP and the calendar as `.ics`.
@@ -550,6 +645,7 @@ export function createClient(
             | 'first_name'
             | 'last_name'
             | 'public_profile'
+            | 'profile_visibility'
             | 'measurement_system'
             | 'default_currency'
             | 'date_format'
@@ -576,16 +672,17 @@ export function createClient(
        */
       restoreBackup: (file: UploadFile) =>
         upload('/api/backup/import', { confirm: 'yes' }, 'file', file, backupRestoreSchema),
-      createNote: (n: NoteInput & { collection: string }) => send('POST', '/api/notes', n, noteSchema),
+      createNote: async (n: NoteInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/notes', await withId(n, o), noteSchema),
       /** Keep the collection explicit: the server treats omission as removal for collaborators. */
-      updateNote: (noteId: string, n: Partial<NoteInput> & { collection: string }) =>
-        send('PATCH', `/api/notes/${id(noteId)}`, n, noteSchema),
+      updateNote: async (noteId: string, n: Partial<NoteInput> & { collection: string }, o?: WriteOptions) =>
+        send('PATCH', `/api/notes/${id(noteId)}`, n, noteSchema, await conditional(o)),
       deleteNote: (noteId: string) => send('DELETE', `/api/notes/${id(noteId)}`),
-      createChecklist: (c: ChecklistInput & { collection: string }) =>
-        send('POST', '/api/checklists', c, checklistSchema),
+      createChecklist: async (c: ChecklistInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/checklists', await withId(c, o), checklistSchema),
       /** The server replaces the whole item list (and re-creates the items): always send all of them. */
-      updateChecklist: (checklistId: string, c: ChecklistInput & { collection: string }) =>
-        send('PATCH', `/api/checklists/${id(checklistId)}`, c, checklistSchema),
+      updateChecklist: async (checklistId: string, c: ChecklistInput & { collection: string }, o?: WriteOptions) =>
+        send('PATCH', `/api/checklists/${id(checklistId)}`, c, checklistSchema, await conditional(o)),
       deleteChecklist: (checklistId: string) => send('DELETE', `/api/checklists/${id(checklistId)}`),
       /**
        * Name and description for a date of the day plan. Legacy servers keep them in an optional record per date;
@@ -665,6 +762,56 @@ export function createClient(
           throw e;
         });
       },
+      /** v0.14 day plans: adds a day at `position` (1 = first; later days move up), or at the end. */
+      insertDay: (collectionId: string, position: number | null) =>
+        send('POST', `/api/collections/${id(collectionId)}/days`, position ? { position } : {}),
+      /** v0.14: a copy of the day and its stops right after it. */
+      duplicateDay: (collectionId: string, dayId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/duplicate`, {}),
+      /** v0.14: makes the day number `position`; the days between shift by one. */
+      moveDay: (collectionId: string, dayId: string, position: number) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/move`, { position }),
+      /**
+       * v0.14: deletes a day; later days move down. Its stops go to another day (`targetDayId`) or to Ideas
+       * (`null`); a day with stops and no destination is refused (`destination_required`).
+       */
+      deleteDay: (collectionId: string, dayId: string, targetDayId: string | null) => {
+        const query = targetDayId ? `destination=day&target_day=${id(targetDayId)}` : 'destination=ideas';
+        return send('DELETE', `/api/collections/${id(collectionId)}/days/${id(dayId)}?${query}`);
+      },
+      /** v0.14: moves a dated trip by `days` (may be negative). Visits already logged stay where they are. */
+      shiftTrip: (collectionId: string, days: number) =>
+        send('POST', `/api/collections/${id(collectionId)}/itinerary/shift`, { days }),
+      /**
+       * v0.14: changes a stop in place (optional, local times on its day) or moves it to the trip-wide list
+       * (`is_global`) or to Ideas (`day_index: null`). Times on a stay or journey also change its dates.
+       */
+      updatePlacement: (
+        collectionId: string,
+        itemId: string,
+        p: {
+          is_optional?: boolean;
+          start_time?: string | null;
+          end_time?: string | null;
+          is_global?: boolean;
+          day_index?: number | null;
+          span_end_index?: number | null;
+        },
+      ) => send('PATCH', `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}`, p, itineraryItemSchema),
+      /** v0.14: puts a record into the trip-wide list or into Ideas (`is_global` false, no day). */
+      placeOffDay: (collectionId: string, contentType: string, objectId: string, isGlobal: boolean) =>
+        send(
+          'POST',
+          `/api/collections/${id(collectionId)}/itinerary-items`,
+          { content_type: contentType, object_id: objectId, is_global: isGlobal },
+          itineraryItemSchema,
+        ),
+      /** v0.14: one visit for this stop's day (or the one it already logged). */
+      logStop: (collectionId: string, itemId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}/log-visit`, {}),
+      /** v0.14: a visit for every non-optional place on the day that has none yet. */
+      logDay: (collectionId: string, dayId: string) =>
+        send('POST', `/api/collections/${id(collectionId)}/days/${id(dayId)}/log-visit`, {}),
       removeFromItinerary: async (collectionId: string, itemId: string) =>
         send(
           'DELETE',
@@ -673,19 +820,22 @@ export function createClient(
             `/api/collections/${id(collectionId)}/itinerary-items/${id(itemId)}`,
           ),
         ),
-      addVisit: (v: { location: string; start_date: string; end_date: string; timezone: string; notes?: string }) =>
-        send('POST', '/api/visits', v, visitSchema),
+      addVisit: async (
+        v: { location: string; start_date: string; end_date: string; timezone: string; notes?: string },
+        o?: WriteOptions,
+      ) => send('POST', '/api/visits', await withId(v, o), visitSchema),
       /** Partial. All-day = start and end at midnight UTC (server rule). */
-      updateVisit: (visitId: string, v: Partial<VisitInput>) =>
-        send('PATCH', `/api/visits/${id(visitId)}`, v, visitSchema),
+      updateVisit: async (visitId: string, v: Partial<VisitInput>, o?: WriteOptions) =>
+        send('PATCH', `/api/visits/${id(visitId)}`, v, visitSchema, await conditional(o)),
       deleteVisit: (visitId: string) => send('DELETE', `/api/visits/${id(visitId)}`),
-      createLocation: (l: LocationInput & { collection?: string }) => {
+      createLocation: async (l: LocationInput & { collection?: string }, o?: WriteOptions) => {
         const { collection, ...rest } = l;
-        return send('POST', '/api/locations', { ...rest, collections: collection ? [collection] : [] }, locationSchema);
+        const body = await withId({ ...rest, collections: collection ? [collection] : [] }, o);
+        return send('POST', '/api/locations', body, locationSchema);
       },
       /** Partial. Never send `visits` here: the server would replace all of them. */
-      updateLocation: (locationId: string, l: Partial<LocationInput>) =>
-        send('PATCH', `/api/locations/${id(locationId)}`, l, locationSchema),
+      updateLocation: async (locationId: string, l: Partial<LocationInput>, o?: WriteOptions) =>
+        send('PATCH', `/api/locations/${id(locationId)}`, l, locationSchema, await conditional(o)),
       createTrail: (locationId: string, t: TrailInput) =>
         send('POST', '/api/trails', { ...t, location: locationId }, trailSchema),
       updateTrail: (trailId: string, t: Partial<TrailInput>) =>
@@ -698,10 +848,26 @@ export function createClient(
       createActivity: (visitId: string, a: ActivityInput, gpx?: UploadFile) => {
         const fields = { ...a, visit: visitId };
         if (!gpx) return send('POST', '/api/activities', fields, activitySchema);
-        const form: Record<string, string> = {};
-        for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form[k] = String(v);
-        return upload('/api/activities', form, 'gpx_file', gpx, activitySchema);
+        return upload('/api/activities', formFields(fields), 'gpx_file', gpx, activitySchema);
       },
+      /**
+       * v0.14: an activity on a day of a trip (not on a place), optionally from a recording file (GPX, FIT, TCX, KML,
+       * KMZ). The server fills what the fields leave out from the file.
+       */
+      createDayActivity: (dayId: string, a: ActivityInput, file?: UploadFile) => {
+        const fields = { ...a, day: dayId };
+        if (!file) return send('POST', '/api/activities', fields, activitySchema);
+        return upload('/api/activities', formFields(fields), 'gpx_file', file, activitySchema);
+      },
+      /** v0.14: a new recording file for an activity; its other fields as given, the rest from the file. */
+      replaceActivityFile: (activityId: string, file: UploadFile, a: Partial<ActivityInput> = {}) =>
+        upload(`/api/activities/${id(activityId)}`, formFields(a), 'gpx_file', file, activitySchema, 'PATCH'),
+      /**
+       * v0.14: what a recording file holds (distance, times, elevation, heart rate, sport …), without saving it.
+       * 400 for a file that is no track.
+       */
+      analyzeActivityFile: (file: UploadFile) =>
+        upload('/api/activities/analyze', {}, 'file', file, activityAnalysisSchema),
       updateActivity: (activityId: string, a: Partial<ActivityInput>) =>
         send('PATCH', `/api/activities/${id(activityId)}`, a, activitySchema),
       deleteActivity: (activityId: string) => send('DELETE', `/api/activities/${id(activityId)}`),
@@ -727,20 +893,38 @@ export function createClient(
        * A copy named "Copy of …" in `collectionId` only, with copies of the photos; no visits or attachments.
        * Anyone with access to the location and the collection may do it.
        */
-      duplicateLocation: (locationId: string, collectionId: string) =>
-        send('POST', `/api/locations/${id(locationId)}/duplicate`, { collection_id: collectionId }, locationSchema),
+      duplicateLocation: async (locationId: string, collectionId: string) =>
+        send(
+          'POST',
+          `/api/locations/${id(locationId)}/duplicate`,
+          // v0.14 names the field `collection`; older servers `collection_id`.
+          (await isCurrent()) ? { collection: collectionId } : { collection_id: collectionId },
+          locationSchema,
+        ),
+      /** v0.14: a copy of a place someone else owns in the user's own account (photos, files, trails; no visits). */
+      copyLocationToAccount: (locationId: string) =>
+        send('POST', `/api/locations/${id(locationId)}/duplicate`, {}, locationSchema),
       /** Also removes its itinerary items, visits, images and attachments. */
       deleteLocation: (locationId: string) => send('DELETE', `/api/locations/${id(locationId)}`),
-      createLodging: async (l: LodgingInput & { collection: string }) =>
-        send('POST', await route('/api/lodging', '/api/lodgings'), l, lodgingSchema),
-      updateLodging: async (lodgingId: string, l: Partial<LodgingInput> & { collection: string }) =>
-        send('PATCH', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`), l, lodgingSchema),
+      createLodging: async (l: LodgingInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', await route('/api/lodging', '/api/lodgings'), await withId(l, o), lodgingSchema),
+      updateLodging: async (lodgingId: string, l: Partial<LodgingInput> & { collection: string }, o?: WriteOptions) =>
+        send(
+          'PATCH',
+          await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`),
+          l,
+          lodgingSchema,
+          await conditional(o),
+        ),
       deleteLodging: async (lodgingId: string) =>
         send('DELETE', await route(`/api/lodging/${id(lodgingId)}`, `/api/lodgings/${id(lodgingId)}`)),
-      createTransportation: (t: TransportationInput & { collection: string }) =>
-        send('POST', '/api/transportations', t, transportationSchema),
-      updateTransportation: (transportationId: string, t: Partial<TransportationInput> & { collection: string }) =>
-        send('PATCH', `/api/transportations/${id(transportationId)}`, t, transportationSchema),
+      createTransportation: async (t: TransportationInput & { collection: string }, o?: WriteOptions) =>
+        send('POST', '/api/transportations', await withId(t, o), transportationSchema),
+      updateTransportation: async (
+        transportationId: string,
+        t: Partial<TransportationInput> & { collection: string },
+        o?: WriteOptions,
+      ) => send('PATCH', `/api/transportations/${id(transportationId)}`, t, transportationSchema, await conditional(o)),
       deleteTransportation: (transportationId: string) =>
         send('DELETE', `/api/transportations/${id(transportationId)}`),
       createCollection: (c: CollectionInput) => send('POST', '/api/collections', c, collectionSummarySchema),
@@ -748,10 +932,18 @@ export function createClient(
        * Owner only. Shrinking the dates deletes itinerary items and itinerary days outside the new range.
        * `is_public` cascades to the collection's items; `is_archived` moves it to `/api/collections/archived`.
        */
-      updateCollection: (
+      updateCollection: async (
         collectionId: string,
-        c: Partial<CollectionInput> & { is_archived?: boolean; is_public?: boolean; primary_image_id?: string | null },
-      ) => send('PATCH', `/api/collections/${id(collectionId)}`, c, collectionSummarySchema),
+        c: Partial<CollectionInput> & {
+          is_archived?: boolean;
+          is_public?: boolean;
+          primary_image_id?: string | null;
+          /** v0.14: replaces `is_public`. */
+          visibility?: StoryVisibility;
+          story_groups?: Partial<Record<StoryGroup, boolean>>;
+        },
+        o?: WriteOptions,
+      ) => send('PATCH', `/api/collections/${id(collectionId)}`, c, collectionSummarySchema, await conditional(o)),
       deleteCollection: (collectionId: string) => send('DELETE', `/api/collections/${id(collectionId)}`),
       /**
        * A collection from a ZIP made by "Exportieren (ZIP)" (here or on the website), with its locations, lodging,
@@ -800,6 +992,35 @@ export function createClient(
             `/api/collections/${id(collectionId)}/invitation/decline`,
           ),
         ),
+      /**
+       * v0.14, owner only: a link that opens the collection without an account, until `expires_at` or revoked.
+       * Refused while the server has public access off. Answers with the sharing settings, the new link among them.
+       */
+      createGuestLink: (
+        collectionId: string,
+        link: { role: CollaboratorRole; label?: string; expires_at?: string | null },
+      ) => send('POST', `/api/collections/${id(collectionId)}/guest-links`, link, sharingSchema),
+      /** v0.14: the link stops working at once and stays listed as revoked. */
+      revokeGuestLink: (collectionId: string, linkId: string) =>
+        send('DELETE', `/api/collections/${id(collectionId)}/guest-links/${id(linkId)}`),
+      /**
+       * v0.14: a comment on the plan (members), optionally about a day or an itinerary item, or a reply (one level
+       * deep). `@username` mentions a member, who gets an email.
+       */
+      postComment: (
+        collectionId: string,
+        c: { body: string; parent?: string | null; day?: string | null; placement?: string | null },
+      ) => send('POST', `/api/collections/${id(collectionId)}/comments`, { thread: 'plan', ...c }, commentSchema),
+      /** v0.14: only its author edits a comment. */
+      updateComment: (commentId: string, body: string) =>
+        send('PATCH', `/api/comments/${id(commentId)}`, { body }, commentSchema),
+      /** v0.14: its author, the owner and editors delete a comment (with its replies). */
+      deleteComment: (commentId: string) => send('DELETE', `/api/comments/${id(commentId)}`),
+      /** v0.14: everything in the inbox counts as seen. */
+      markInboxSeen: () => send('POST', '/api/comments/inbox/mark-seen', {}),
+      /** v0.14: starts making the collection PDF in the background (202 with the job). */
+      startPdf: (collectionId: string, options: PdfOptions) =>
+        send('POST', `/api/collections/${id(collectionId)}/pdf`, options, jobSchema),
       leaveCollection: (collectionId: string) => send('POST', `/api/collections/${id(collectionId)}/leave`),
       rateLocation: (locationId: string, rating: number | null) =>
         send('PATCH', `/api/locations/${id(locationId)}`, { rating }, locationSchema),
@@ -874,6 +1095,18 @@ export function createClient(
           imageSchema,
         ),
     },
+    /** v0.14: a background job, polled until it succeeded or failed. */
+    job: (jobId: string) => get(`/api/jobs/${id(jobId)}`, jobSchema),
+    /** v0.14: the plan's comments (members; 404 for others). */
+    comments: (collectionId: string) =>
+      get(`/api/collections/${id(collectionId)}/comments?thread=plan`, commentThreadSchema),
+    /** v0.14: new comments in the user's collections, with the unread count. */
+    inbox: () => get('/api/comments/inbox?limit=50', inboxSchema),
+    /** v0.14: what changed in a collection (owner and editors; 403 for viewers). */
+    activity: (collectionId: string) =>
+      get(`/api/collections/${id(collectionId)}/activity?limit=100`, z.array(activityEventSchema)),
+    /** v0.14, owner only: guest links, visibility and story settings. */
+    sharing: (collectionId: string) => get(`/api/collections/${id(collectionId)}/sharing`, sharingSchema),
     /** Categories with their usage count (the categories screen). */
     categoriesWithCount: () => get('/api/categories', z.array(categoryWithCountSchema)),
     archivedCollections: async () =>

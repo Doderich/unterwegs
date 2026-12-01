@@ -36,6 +36,19 @@ _Avoid_: Share request
 **Public collection**:
 A collection anyone with its link can read on the website without an account.
 
+**Travel story**:
+The read-only view of a v0.14 collection on the website for people outside it. Its visibility (private, everyone signed in, unlisted with a secret link, public) says who reads it; its story options say which parts of the plan they see. German UI: Reisebericht.
+_Avoid_: Public collection (on v0.14)
+
+**Guest link**:
+A v0.14 link that opens a collection without an account, as editor or viewer, until it expires or the owner revokes it. Only works when the server allows public access.
+
+**Comment**:
+A v0.14 message on a collection's plan, from its members, optionally about one day; replies are one level deep. The travel story has its own comments from readers, which the app doesn't show.
+
+**Activity feed**:
+What changed in a v0.14 collection and who did it (days moved, entries moved, dates changed, comments, people joining or leaving). Owner and editors see it. German UI: Änderungen.
+
 **Archived collection**:
 A finished collection the owner has moved out of the main list; it can still be opened and restored.
 
@@ -91,6 +104,19 @@ The day-by-day plan of a collection: the ordered itinerary items on each date.
 **Itinerary item**:
 A reference that puts one location, lodging, transportation, note or checklist on a date of the itinerary at a position. Removing it takes the object off that day; the object stays in the collection.
 _Avoid_: Plan entry, entry
+
+**Trip-wide item**:
+An itinerary item of a v0.14 trip that belongs to the whole trip rather than to one day. Only notes and checklists can be trip-wide. German UI: Ganze Reise.
+
+**Ideas**:
+What a v0.14 trip holds but has not put on a day yet: itinerary items on no day, and objects of the collection without one. German UI: Ideen.
+_Avoid_: Backlog, unplanned
+
+**Optional stop**:
+An itinerary item of a v0.14 trip marked as one that may be skipped. Logging a day as visited leaves it out.
+
+**Folder**:
+A v0.14 collection that only groups places, without dates or days (`type: folder`); a collection with a day plan is a trip (`type: trip`). German UI: Ordner.
 
 **Itinerary day**:
 The title and description AdventureLog stores for one date of the itinerary.

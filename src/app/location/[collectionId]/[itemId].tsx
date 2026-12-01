@@ -3,12 +3,14 @@ import { FieldGroup, ListItem } from '@expo/ui';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
 
-import { findItem, useCollectionView, useIntegrations } from '@/data/queries';
+import { findItem, useCollectionView, useIntegrations, useUser } from '@/data/queries';
+import { readsAffectedBy } from '@/data/affected';
+import { useClient } from '@/auth/session';
 import { missingCollection } from '@/ui/CollectionLoading';
-import { useOnline } from '@/data/useOnlineAction';
+import { useOnline, useOnlineAction } from '@/data/useOnlineAction';
 import { categoryLabel } from '@/data/categories';
 import { locationSchedule } from '@/data/locationSchedule';
-import { locationZone, viewToday, type CollectionView } from '@/data/selectors';
+import { currentUserUuid, locationZone, ownsLocation, viewToday, type CollectionView } from '@/data/selectors';
 import { isTrailLink, trailHref } from '@/data/trails';
 import { useCollectionEdits } from '@/data/useCollectionEdits';
 import { tr } from '@/i18n';
@@ -47,6 +49,9 @@ export default function LocationScreen() {
   const media = useMediaUploads(rt, edits, sheet, 'location', itemId, location?.name);
   const integrations = useIntegrations();
   const online = useOnline();
+  const account = useUser();
+  const client = useClient();
+  const action = useOnlineAction();
   const serverFile = useServerFile();
   const prompt = useTextPrompt(rt);
   const rating = ratingStars(location?.rating);
@@ -68,6 +73,15 @@ export default function LocationScreen() {
   const price = formatPrice(location.price, location.price_currency);
   const today = viewToday(view).date;
   const visitedToday = schedule.some((s) => s.date === today && s.visitId);
+  // v0.14: the place on the map of the user's Immich, and copying someone else's place into one's own account.
+  const immichWeb = integrations.data?.immich?.web_url?.replace(/\/+$/, '');
+  const immichMap =
+    immichWeb && location.latitude != null && location.longitude != null
+      ? `${immichWeb}/map#15/${location.latitude}/${location.longitude}`
+      : null;
+  const someoneElses =
+    view.collection.audience != null &&
+    !ownsLocation(location, currentUserUuid(view.collection, account.data?.uuid), true);
   const sun = sunRows(view, location.latitude, location.longitude, schedule, locationZone(view, location));
   const activities = location.visits.flatMap((v) =>
     v.activities.map((a) => ({ ...a, visitId: v.id, visitDate: v.start_date })),
@@ -350,6 +364,15 @@ export default function LocationScreen() {
               latitude: location.latitude,
               longitude: location.longitude,
             })}
+            {immichMap ? (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="library" />}
+                supportingText={<Sub>{tr('location.photosTakenHere')}</Sub>}
+                onPress={() => openUrl(immichMap)}>
+                {tr('location.openInImmich')}
+              </ListItem>
+            ) : null}
             {online && location.latitude != null && location.longitude != null ? (
               <ListItem
                 colors={rt.listColors}
@@ -387,6 +410,33 @@ export default function LocationScreen() {
                   ]);
                 }}>
                 {serverFile.busy ? tr('location.creatingImage') : tr('common.shareAsImage')}
+              </ListItem>
+            ) : null}
+            {online && someoneElses ? (
+              <ListItem
+                colors={rt.listColors}
+                leading={<RowIcon name="copy" />}
+                supportingText={<Sub>{tr('location.copyToAccountHint')}</Sub>}
+                onPress={() =>
+                  Alert.alert(
+                    tr('location.copyToAccountConfirm', { name: location.name }),
+                    tr('location.copyToAccountHint'),
+                    [
+                      { text: tr('common.cancel'), style: 'cancel' },
+                      {
+                        text: tr('location.copy'),
+                        onPress: async () => {
+                          const copy = await action.run(
+                            () => client.edit.copyLocationToAccount(location.id),
+                            readsAffectedBy({ location: location.id }),
+                          );
+                          if (copy) Alert.alert(tr('location.copiedToAccount'), tr('location.copiedToAccountHint'));
+                        },
+                      },
+                    ],
+                  )
+                }>
+                {tr('location.copyToAccount')}
               </ListItem>
             ) : null}
           </FieldGroup.Section>

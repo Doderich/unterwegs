@@ -1,9 +1,18 @@
 import type { ApiClient, UploadFile } from '@/api/client';
 import type { Collection } from '@/api/schemas';
+import { CLIENT_IDS, CONDITIONAL_WRITES } from '@/api/sync';
 
 import { tempId } from '../edits';
+import type { ServerCaps } from './kinds';
 import { failureKind, mergeIntoPending, sendOp, withRealId } from './model';
 import type { ConflictTexts, NewOp, OutboxOp } from './types';
+
+/** What the server offers the outbox (v0.14); asked once per flush, after the first read reached the server. */
+async function serverCaps(client: ApiClient): Promise<ServerCaps> {
+  if (typeof client.can !== 'function') return { conditional: false, clientIds: false };
+  const [conditional, clientIds] = await Promise.all([client.can(CONDITIONAL_WRITES), client.can(CLIENT_IDS)]);
+  return { conditional, clientIds };
+}
 
 export type KeyValueStore = {
   getItem(key: string): Promise<string | null>;
@@ -140,6 +149,7 @@ export function createOutbox({ storage, files }: { storage: () => Promise<KeyVal
         await loaded();
         const report: FlushReport = { sent: 0, dropped: [], conflicts: [], collections: new Set(), interrupted: false };
         const fresh = new Map<string, Collection>();
+        let caps: ServerCaps | undefined;
         // The queue may change while an edit is sent (new edits, folds): everything below works by identity.
         const without = (op: OutboxOp) => ops.filter((o) => o !== op);
         try {
@@ -152,7 +162,8 @@ export function createOutbox({ storage, files }: { storage: () => Promise<KeyVal
                 collection = await client.getCollection(op.collectionId);
                 fresh.set(op.collectionId, collection);
               }
-              const result = await sendOp({ client, texts }, op, collection);
+              caps ??= await serverCaps(client);
+              const result = await sendOp({ client, texts, caps }, op, collection);
               fresh.delete(op.collectionId);
               report.collections.add(op.collectionId);
               if (result.status === 'sent') report.sent++;

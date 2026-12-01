@@ -16,7 +16,9 @@ export type Touched =
   | 'integrations'
   /** The user's own account, which also decides what they see of others. */
   | 'account'
-  | 'apiKeys';
+  | 'apiKeys'
+  /** v0.14: the user's comment inbox. */
+  | 'inbox';
 
 /**
  * The cached reads a write makes stale, in one place: a write says what it touched, this knows who reads it.
@@ -34,7 +36,13 @@ export function readsAffectedBy(...touched: Touched[]): QueryKey[] {
         queryKeys.world.stats,
         queryKeys.calendar,
       ];
-    if (typeof t === 'object') return [queryKeys.collection(t.collection)];
+    if (typeof t === 'object')
+      return [
+        queryKeys.collection(t.collection),
+        queryKeys.sharing(t.collection),
+        queryKeys.comments(t.collection),
+        queryKeys.activity(t.collection),
+      ];
     switch (t) {
       case 'collections':
         return [queryKeys.collections, queryKeys.invites, queryKeys.archived];
@@ -49,6 +57,8 @@ export function readsAffectedBy(...touched: Touched[]): QueryKey[] {
         return [queryKeys.user, queryKeys.collections, queryKeys.invites, queryKeys.users];
       case 'apiKeys':
         return [queryKeys.apiKeys];
+      case 'inbox':
+        return [queryKeys.inbox];
     }
   });
 }

@@ -59,6 +59,9 @@ export const activitySchema = z.object({
   start_date: optStr,
   timezone: optStr,
   calories: optNum,
+  /** v0.14: an activity on a day of a trip (no place), by the day's id and position. */
+  day: optStr,
+  day_index: optNum,
 });
 export type Activity = z.infer<typeof activitySchema>;
 
@@ -69,11 +72,16 @@ export const trailSchema = z.object({
   link: optStr,
   provider: optStr,
   wanderer_link: optStr,
+  /** v0.14: a trail on a day of a trip (no place). */
+  day: optStr,
+  day_index: optNum,
 });
 export type Trail = z.infer<typeof trailSchema>;
 
 export const visitSchema = z.object({
   id: str,
+  /** The version an offline edit is based on (`If-Match` on v0.14, `src/api/sync.ts`). */
+  updated_at: optStr,
   start_date: optStr,
   end_date: optStr,
   timezone: optStr,
@@ -120,6 +128,7 @@ export const locationSchema = z.object({
 export const lodgingSchema = z.object({
   id: str,
   name: str,
+  updated_at: optStr,
   type: optStr,
   description: optStr,
   link: optStr,
@@ -142,6 +151,7 @@ export const transportationSchema = z.object({
   id: str,
   type: str,
   name: str,
+  updated_at: optStr,
   description: optStr,
   link: optStr,
   date: optStr,
@@ -173,6 +183,8 @@ export const noteSchema = z.object({
   date: optStr,
   links: z.array(str).nullish(),
   is_public: z.boolean().nullish(),
+  /** v0.14: left out of the published story. */
+  is_private: z.boolean().nullish(),
   /** Compared before an offline edit is sent: changed meanwhile means someone else edited it. */
   updated_at: optStr,
 });
@@ -209,6 +221,16 @@ export const itineraryItemSchema = z.object({
   order: z.number().default(0),
   start_datetime: optStr,
   end_datetime: optStr,
+  /** v0.14: a stop that may be skipped. */
+  is_optional: z.boolean().nullish(),
+  /** v0.14: local times (`HH:MM:SS`) on the stop's day, in `timezone` (else the trip's). */
+  start_time: optStr,
+  end_time: optStr,
+  timezone: optStr,
+  /** v0.14: a stay or journey over several days: the number of its last day. */
+  span_end_index: z.number().nullish(),
+  /** v0.14: the visit logged from this stop. */
+  logged_visit: optStr,
 });
 
 export const collaboratorSchema = z.object({
@@ -243,6 +265,7 @@ export const collectionSummarySchema = z.object({
   status: optStr,
   days_until_start: optNum,
   primary_image: imageSchema.nullish(),
+  updated_at: optStr,
   /** Images of the collection's locations (list endpoint only); fallback cover. */
   location_images: lenientArray(imageSchema, 'location_images').nullish(),
 });
@@ -264,6 +287,19 @@ export const collectionSchema = collectionSummarySchema.extend({
   collaborators: lenientArray(collaboratorSchema, 'collaborators').default([]),
   /** v0.14 only; older servers let every member edit. */
   audience: audienceSchema.nullish(),
+  /** v0.14: who reads the published story: `private`, `signed_in`, `unlisted` (link with secret) or `public`. */
+  visibility: optStr,
+  /** v0.14: what story readers see, per group (`costs`, `reservations`, `note_text`, …). */
+  story_groups: z.record(z.string(), z.boolean()).nullish().catch(null),
+  /** v0.14: `trip` (a day plan) or `folder` (places only, no dates). */
+  type: optStr,
+  day_count: optNum,
+  /** v0.14: the trip's time zone, the default for new times. Converted trips have `UTC`. */
+  timezone: optStr,
+  /** v0.14: activities, trails and photos on days of the trip rather than on a place. */
+  day_activities: lenientArray(activitySchema, 'day_activities').default([]),
+  day_trails: lenientArray(trailSchema, 'day_trails').default([]),
+  day_images: lenientArray(imageSchema.extend({ object_id: optStr }), 'day_images').default([]),
 });
 
 /** `GET /api/reverse-geocode/search?query=` (Nominatim results through the server). */
@@ -343,6 +379,8 @@ export const userSchema = z.object({
   last_name: optStr,
   email: optStr,
   public_profile: z.boolean().optional(),
+  /** v0.14: who sees the profile and can find the user to share with: `private`, `signed_in` or `public`. */
+  profile_visibility: optStr,
   is_staff: z.boolean().optional(),
   has_password: z.boolean().optional(),
   disable_password: z.boolean().optional(),
@@ -462,7 +500,14 @@ export const calendarEventSchema = z.object({
 
 /** `GET /api/integrations`: which integrations the user has set up. */
 export const integrationsSchema = z.object({
-  immich: z.object({ exists: z.boolean(), copy_locally: z.boolean().optional() }).nullish(),
+  immich: z
+    .object({
+      exists: z.boolean(),
+      copy_locally: z.boolean().optional(),
+      /** v0.14: the Immich web app, for "open in Immich" (its map at a place). */
+      web_url: optStr,
+    })
+    .nullish(),
   strava: z.object({ user: z.boolean().nullish(), global: z.boolean().optional() }).nullish(),
   wanderer: z.object({ exists: z.boolean() }).nullish(),
   endurain: z.object({ exists: z.boolean() }).nullish(),
@@ -590,3 +635,138 @@ export type Category = z.infer<typeof categorySchema>;
 export type PlaceResult = z.infer<typeof placeResultSchema>;
 export type ReverseGeocode = z.infer<typeof reverseGeocodeSchema>;
 export type PublicUser = z.infer<typeof publicUserSchema>;
+
+/** v0.14: a link that opens a collection without an account (`?guest=<token>`), as editor or viewer. */
+export const guestLinkSchema = z.object({
+  id: str,
+  token: str,
+  role: optStr,
+  label: optStr,
+  expires_at: optStr,
+  revoked_at: optStr,
+  created_at: optStr,
+  is_active: z.boolean().nullish(),
+});
+export type GuestLink = z.infer<typeof guestLinkSchema>;
+
+/** v0.14, owner only: `GET /api/collections/{id}/sharing`. Holds guest tokens: never persisted. */
+export const sharingSchema = z.object({
+  guest_links: lenientArray(guestLinkSchema, 'guest_links').default([]),
+  visibility: optStr,
+  story_groups: z.record(z.string(), z.boolean()).nullish().catch(null),
+  comment_access: optStr,
+  share_secret: optStr,
+  allow_public_links: z.boolean().nullish(),
+  is_admin: z.boolean().nullish(),
+});
+export type Sharing = z.infer<typeof sharingSchema>;
+
+/** v0.14: who wrote a comment or did something in the activity feed. */
+const personSchema = z.object({
+  name: optStr,
+  username: optStr,
+  uuid: optStr,
+  /** Written through a guest link, without an account. */
+  is_guest: z.boolean().nullish(),
+});
+
+/** v0.14: a comment on a collection's plan (members) or story (readers). Plain text with `@username` mentions. */
+export const commentSchema = z.object({
+  id: str,
+  parent: optStr,
+  /** The trip day and itinerary item it is about (plan comments). */
+  day: optStr,
+  day_index: optNum,
+  placement: optStr,
+  body: str,
+  created_at: str,
+  edited_at: optStr,
+  author: personSchema.nullish(),
+  can_edit: z.boolean().nullish(),
+  can_delete: z.boolean().nullish(),
+});
+export type Comment = z.infer<typeof commentSchema> & { replies?: Comment[] };
+
+/** `GET /api/collections/{id}/comments?thread=plan`: top-level comments oldest first, each with its replies. */
+export const commentThreadSchema = z.object({
+  can_post: z.boolean().nullish(),
+  comment_access: optStr,
+  comments: lenientArray(
+    commentSchema.extend({ replies: lenientArray(commentSchema, 'replies').default([]) }),
+    'comments',
+  ).default([]),
+});
+export type CommentThread = z.infer<typeof commentThreadSchema>;
+
+/** `GET /api/comments/inbox`: new comments in the user's collections, newest first. */
+export const inboxSchema = z.object({
+  unread_count: z.number().default(0),
+  comments: lenientArray(
+    z.object({
+      id: str,
+      collection: z.object({ id: str, name: optStr }),
+      thread: optStr,
+      day_index: optNum,
+      author_name: optStr,
+      excerpt: optStr,
+      created_at: str,
+      mentions_me: z.boolean().nullish(),
+      unread: z.boolean().nullish(),
+    }),
+    'inbox',
+  ).default([]),
+});
+export type Inbox = z.infer<typeof inboxSchema>;
+
+/** `GET /api/collections/{id}/activity`: what changed and who did it, newest first (owner and editors). */
+export const activityEventSchema = z.object({
+  id: str,
+  /** `day_moved`, `item_moved`, `anchor_changed`, `comment_added`, `member_added`, `member_removed`. */
+  verb: str,
+  actor_name: optStr,
+  data: z.record(z.string(), z.unknown()).nullish().catch(null),
+  created_at: str,
+});
+export type ActivityEvent = z.infer<typeof activityEventSchema>;
+
+/** v0.14: a background job (the collection PDF). `download_url` once it succeeded, until it expires. */
+export const jobSchema = z.object({
+  id: str,
+  kind: optStr,
+  /** `queued`, `running`, `succeeded`, `failed` or `cancelled`. */
+  status: str,
+  error: optStr,
+  filename: optStr,
+  download_url: optStr,
+});
+export type Job = z.infer<typeof jobSchema>;
+
+/**
+ * v0.14 `POST /api/activities/analyze`: what a recording file (GPX, FIT, TCX, KML, KMZ) holds. Distances and
+ * elevation in metres, durations as Django durations, speeds in m/s, `start_date` in UTC.
+ */
+export const activityAnalysisSchema = z.object({
+  values: z
+    .object({
+      name: optStr,
+      sport_type: optStr,
+      distance: optNum,
+      moving_time: optStr,
+      elapsed_time: optStr,
+      elevation_gain: optNum,
+      elevation_loss: optNum,
+      start_date: optStr,
+      average_speed: optNum,
+      max_speed: optNum,
+      average_heart_rate: optNum,
+      max_heart_rate: optNum,
+      calories: optNum,
+    })
+    .default({}),
+  format: optStr,
+  point_count: optNum,
+  has_timestamps: z.boolean().nullish(),
+  has_elevation: z.boolean().nullish(),
+  warnings: z.array(z.unknown()).nullish(),
+});
+export type ActivityAnalysis = z.infer<typeof activityAnalysisSchema>;

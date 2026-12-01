@@ -53,6 +53,10 @@ function AccountForm({ user }: { user: User }) {
   const [firstName, setFirstName] = useState(user.first_name ?? '');
   const [lastName, setLastName] = useState(user.last_name ?? '');
   const [isPublic, setPublic] = useState(!!user.public_profile);
+  // v0.14: three steps instead of the public switch.
+  const [profileVisibility, setProfileVisibility] = useState(
+    user.profile_visibility ?? (user.public_profile ? 'public' : 'private'),
+  );
   const [measurement, setMeasurement] = useState(user.measurement_system ?? 'metric');
   const [currency, setCurrency] = useState(user.default_currency ?? 'EUR');
   const currentApi = useCurrentApi();
@@ -90,6 +94,19 @@ function AccountForm({ user }: { user: User }) {
     ],
     onChange: setDateFormat,
   });
+  const profile = useSelect(rt, {
+    title: tr('account.whoSeesProfile'),
+    label: tr('account.whoSeesProfile'),
+    value: profileVisibility,
+    options: [
+      { value: 'private', label: tr('account.profilePrivate') },
+      { value: 'signed_in', label: tr('account.profileSignedIn') },
+      { value: 'public', label: tr('account.profilePublic') },
+    ],
+    hint: tr('account.whoSeesProfileHint'),
+    onChange: setProfileVisibility,
+  });
+  const visibilityAware = user.profile_visibility != null;
   const save = async () => {
     if (busy || !username.trim()) return;
     setBusy(true);
@@ -97,7 +114,7 @@ function AccountForm({ user }: { user: User }) {
       username: username.trim(),
       first_name: firstName.trim(),
       last_name: lastName.trim(),
-      public_profile: isPublic,
+      ...(visibilityAware ? { profile_visibility: profileVisibility } : { public_profile: isPublic }),
       measurement_system: measurement,
       default_currency: currency,
       date_format: dateFormat,
@@ -110,7 +127,11 @@ function AccountForm({ user }: { user: User }) {
     if (result) router.back();
   };
   const confirmSave = () =>
-    user.public_profile && !isPublic
+    (
+      visibilityAware
+        ? user.profile_visibility !== 'private' && profileVisibility === 'private'
+        : user.public_profile && !isPublic
+    )
       ? Alert.alert(tr('account.makeProfilePrivateConfirm'), tr('account.leavesAllTripsSharedWith'), [
           { text: tr('common.cancel'), style: 'cancel' },
           { text: tr('account.makePrivateSave'), style: 'destructive', onPress: () => void save() },
@@ -146,7 +167,9 @@ function AccountForm({ user }: { user: User }) {
             />
             <TextInput defaultValue={firstName} onChangeText={setFirstName} placeholder={tr('account.firstName')} />
             <TextInput defaultValue={lastName} onChangeText={setLastName} placeholder={tr('account.lastName')} />
-            {switchRow(rt, { label: tr('account.publicProfile'), value: isPublic, onChange: setPublic })}
+            {visibilityAware
+              ? profile.row
+              : switchRow(rt, { label: tr('account.publicProfile'), value: isPublic, onChange: setPublic })}
           </FieldGroup.Section>
           <FieldGroup.Section title={tr('account.accountSettings')}>
             {units.row}
@@ -253,6 +276,7 @@ function AccountForm({ user }: { user: User }) {
           ) : null}
         </FieldGroup>
       </FormHost>
+      {profile.sheet}
       {units.sheet}
       {currencies.sheet}
       {dates.sheet}

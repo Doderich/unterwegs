@@ -53,6 +53,50 @@ export function useServerInfo() {
   return useQuery({ queryKey: queryKeys.serverInfo(client.baseUrl), queryFn: () => client.serverInfo() });
 }
 
+/**
+ * v0.14, owner only: guest links, visibility and story settings of a collection. Online only and never persisted:
+ * guest tokens open the collection without an account.
+ */
+export function useSharing(collectionId: string, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.sharing(collectionId),
+    queryFn: () => client.sharing(collectionId),
+    enabled,
+    meta: { persist: false },
+  });
+}
+
+/**
+ * v0.14: the plan's comments. Kept with the offline copy like other reads, so they can be read without a connection;
+ * posting needs one.
+ */
+export function useComments(collectionId: string, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.comments(collectionId),
+    queryFn: () => client.comments(collectionId),
+    enabled,
+  });
+}
+
+/** v0.14: what changed in a collection, for its owner and editors. */
+export function useActivityFeed(collectionId: string, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.activity(collectionId),
+    queryFn: () => client.activity(collectionId),
+    enabled,
+  });
+}
+
+/** v0.14: new comments in the user's collections; refreshed when the app comes back to the foreground. */
+export function useInbox() {
+  const client = useClient();
+  const current = useCurrentApi();
+  return useQuery({ queryKey: queryKeys.inbox, queryFn: () => client.inbox(), enabled: current });
+}
+
 /** The server has the v0.14 API (roles, the motorcycle type, …). False until known. */
 export function useCurrentApi(): boolean {
   return useServerInfo().data?.generation === 'current';

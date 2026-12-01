@@ -15,6 +15,7 @@ import { lodgingLabel, transportIcon, transportLabel } from './icons';
 import { RowIcon, type RowTheme } from './rows';
 import { staySubtitle } from './stay';
 import { photoListItem } from './PhotoListItem';
+import { placementParts } from './placement';
 import { Sub } from './Sub';
 
 /** `14:00 Deutschland → 10:45 (+1) · Flug LH716` */
@@ -96,6 +97,8 @@ export function openLodging(collectionId: string, lodgingId: string) {
   router.push({ pathname: '/lodging/[collectionId]/[itemId]', params: { collectionId, itemId: lodgingId } });
 }
 
+const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ') || null;
+
 /** One itinerary entry as a native list row (a ListItem element, see rows.tsx). Opens the detail unless `onPress` is given. */
 export function entryRow(
   t: RowTheme,
@@ -104,8 +107,12 @@ export function entryRow(
   /** The date of the day the row is on; null without one. */
   day: string | null,
   onPress?: (entry: DayEntry) => void,
+  /** The day's number, for a span over several days. */
+  dayNumber?: number,
 ): ReactElement {
   const collectionId = view.collection.id;
+  const placed = placementParts(entry, dayNumber);
+  const lead = placed.join(' · ') || null;
   const press = () => (onPress ? onPress(entry) : openEntryDetail(collectionId, entry));
   if (entry.kind === 'transportation') {
     return photoListItem({
@@ -114,7 +121,7 @@ export function entryRow(
       images: entry.transport.images,
       icon: <RowIcon name={transportIcon(entry.transport.type)} />,
       title: transportTitle(entry.transport),
-      subtitle: transportSubtitle(entry.transport, view.timeZone),
+      subtitle: joined(lead, transportSubtitle(entry.transport, view.timeZone)),
       onPress: press,
     });
   }
@@ -125,12 +132,12 @@ export function entryRow(
       images: entry.lodging.images,
       icon: <RowIcon name="lodging" />,
       title: entry.lodging.name,
-      subtitle: lodgingSubtitle(entry.lodging, day, view.timeZone),
+      subtitle: joined(lead, lodgingSubtitle(entry.lodging, day, view.timeZone)),
       onPress: press,
     });
   }
   if (entry.kind === 'note') {
-    const sub = noteSubtitle(entry.note);
+    const sub = joined(lead, noteSubtitle(entry.note));
     return (
       <ListItem
         key={entry.key}
@@ -148,14 +155,15 @@ export function entryRow(
         key={entry.key}
         colors={t.listColors}
         leading={<RowIcon name="checklist" />}
-        supportingText={<Sub>{checklistProgress(entry.checklist)}</Sub>}
+        supportingText={<Sub>{joined(lead, checklistProgress(entry.checklist))}</Sub>}
         onPress={press}>
         {entry.checklist.name}
       </ListItem>
     );
   }
   const loc = entry.location;
-  const time = entry.startUtc ? formatTime(entry.startUtc, view.timeZone) : null;
+  // v0.14 stops carry their local times; older ones only the start as a moment.
+  const time = entry.placement?.start ? null : entry.startUtc ? formatTime(entry.startUtc, view.timeZone) : null;
   const category = loc.category ? categoryLabel(loc.category) : null;
   return photoListItem({
     key: entry.key,
@@ -163,7 +171,7 @@ export function entryRow(
     images: loc.images,
     icon: <RowIcon name="location" />,
     title: loc.name,
-    subtitle: [time, category, loc.location].filter(Boolean).join(' · ') || null,
+    subtitle: joined(lead, time, category, loc.location),
     onPress: press,
   });
 }

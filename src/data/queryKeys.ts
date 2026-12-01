@@ -4,6 +4,13 @@ export const queryKeys = {
   location: (id: string) => ['location', id] as const,
   collections: ['collections'] as const,
   collection: (id: string) => ['collection', id] as const,
+  /** v0.14 sharing settings of a collection (owner only; holds guest tokens, never persisted). */
+  sharing: (id: string) => ['sharing', id] as const,
+  /** v0.14: a collection's plan comments (kept offline like the collection) and its activity feed. */
+  comments: (id: string) => ['comments', id] as const,
+  activity: (id: string) => ['activity', id] as const,
+  /** v0.14: new comments in all the user's collections. */
+  inbox: ['inbox'] as const,
   user: ['user'] as const,
   invites: ['invites'] as const,
   categories: ['categories'] as const,
