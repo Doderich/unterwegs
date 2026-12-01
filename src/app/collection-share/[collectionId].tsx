@@ -233,7 +233,12 @@ export default function CollectionShareScreen() {
                   ? () => void actions.setVisibility(collectionId, v)
                   : undefined
               }>
-              {visibilityText(v)}
+              {allowed ? (
+                visibilityText(v)
+              ) : (
+                // Not allowed on this server (public access off): greyed out, the footer says why.
+                <Text textStyle={{ color: colors.secondary }}>{visibilityText(v)}</Text>
+              )}
             </ListItem>
           );
         })}

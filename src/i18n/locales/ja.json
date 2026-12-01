@@ -542,7 +542,8 @@
     "checkoutTime": "チェックアウト {time}",
     "daySpan": "{from}日目 → {to}日目",
     "emptyList": "空のリスト",
-    "optional": "任意"
+    "optional": "任意",
+    "visited": "訪問済み"
   },
   "errorScreen": {
     "title": "この画面を表示できませんでした",

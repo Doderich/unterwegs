@@ -554,7 +554,8 @@
     "checkoutTime": "Check-out {time}",
     "daySpan": "Day {from} → {to}",
     "emptyList": "Empty list",
-    "optional": "Optional"
+    "optional": "Optional",
+    "visited": "Visited"
   },
   "errorScreen": {
     "title": "This couldn’t be shown",

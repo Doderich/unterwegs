@@ -554,7 +554,8 @@
     "checkoutTime": "Check-out {time}",
     "daySpan": "Tag {from} → {to}",
     "emptyList": "Leere Liste",
-    "optional": "Optional"
+    "optional": "Optional",
+    "visited": "Besucht"
   },
   "errorScreen": {
     "title": "Das ließ sich nicht anzeigen",

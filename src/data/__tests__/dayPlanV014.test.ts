@@ -38,6 +38,7 @@ function trip(patch: Partial<Collection> = {}): Collection {
         is_optional: true,
         start_time: '09:30:00',
         end_time: '11:00:00',
+        logged_visit: 'v1',
       },
       {
         id: 'i2',
@@ -87,7 +88,7 @@ describe('a v0.14 trip', () => {
   it('keeps how a stop is placed', () => {
     const [temple, ryokan] = view.days[0].entries;
     expect(temple.placement).toMatchObject({ optional: true, start: '09:30', end: '11:00' });
-    expect(placementParts(temple, 1)).toEqual(['09:30–11:00', 'Optional']);
+    expect(placementParts(temple, 1)).toEqual(['09:30–11:00', 'Optional', 'Besucht']);
     expect(placementParts(ryokan, 1)).toEqual(['Tag 1 → 3']);
   });
 
